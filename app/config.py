@@ -27,6 +27,21 @@ class Settings(BaseSettings):
     port: int = Field(default=3000, alias="PORT")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
+    # Open-source intelligence / moderation integrations
+    intelligence_enabled: bool = Field(default=True, alias="INTELLIGENCE_ENABLED")
+    intelligence_heavy_enabled: bool = Field(default=False, alias="INTELLIGENCE_HEAVY_ENABLED")
+    intelligence_ocr_enabled: bool = Field(default=True, alias="INTELLIGENCE_OCR_ENABLED")
+    intelligence_fuzzy_threshold: float = Field(default=88.0, alias="INTELLIGENCE_FUZZY_THRESHOLD")
+    intelligence_toxicity_threshold: float = Field(default=0.88, alias="INTELLIGENCE_TOXICITY_THRESHOLD")
+    intelligence_semantic_spam_threshold: float = Field(default=0.78, alias="INTELLIGENCE_SEMANTIC_SPAM_THRESHOLD")
+    intelligence_block_threshold: float = Field(default=0.90, alias="INTELLIGENCE_BLOCK_THRESHOLD")
+    sentence_transformer_model: str = Field(default="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2", alias="SENTENCE_TRANSFORMER_MODEL")
+    fasttext_model_path: str = Field(default="", alias="FASTTEXT_MODEL_PATH")
+    redis_url: str = Field(default="", alias="REDIS_URL")
+    sentry_dsn: str = Field(default="", alias="SENTRY_DSN")
+    sentry_environment: str = Field(default="production", alias="SENTRY_ENVIRONMENT")
+    sentry_traces_sample_rate: float = Field(default=0.05, alias="SENTRY_TRACES_SAMPLE_RATE")
+
     # BotHost limits. Runtime usage is collected from this container's cgroup
     # and served to the browser through AniGuard's own domain/API.
     bothost_ram_limit_mb: int = Field(default=2048, alias="BOTHOST_RAM_LIMIT_MB")

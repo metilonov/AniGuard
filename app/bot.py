@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import html
+import io
 import logging
 import random
 import re
@@ -40,6 +41,8 @@ from app.command_catalog import match_builtin_command
 from app.game_action_catalog import is_moderation_collision, match_game_action
 from app.config import get_settings
 from app.media_safety import classify_message_media
+from app.integrations.moderation_intelligence import intelligence_service
+from app.integrations.status import integration_status_text
 from app.defaults import default_basic_commands
 from app.db import SessionFactory
 from app.models import (
@@ -329,6 +332,7 @@ _threat_buckets: dict[int, deque[float]] = defaultdict(deque)
 _typed_flood_buckets: dict[tuple[int, int, str], deque[float]] = defaultdict(deque)
 _coordinated_buckets: dict[tuple[int, str], deque[tuple[float, int]]] = defaultdict(deque)
 _media_hash_buckets: dict[tuple[int, str], deque[tuple[float, int]]] = defaultdict(deque)
+_perceptual_hash_buckets: dict[int, deque[tuple[float, int, str]]] = defaultdict(deque)
 _captcha_worker_task: asyncio.Task[Any] | None = None
 _operations_worker_task: asyncio.Task[Any] | None = None
 
@@ -1374,6 +1378,13 @@ async def send_premium_plans(message: Message, chat_id: int | None = None) -> No
         "<b>AniGuard Premium</b>\nPremium приобретается для выбранной беседы.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
+
+
+@router.message(Command("integrations", "oss"))
+async def integrations_handler(message: Message) -> None:
+    if not message.from_user or message.from_user.id not in settings.admin_ids:
+        return
+    await message.answer(integration_status_text())
 
 
 @router.message(Command("promo"))
@@ -2980,6 +2991,51 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 )
         # ANIGUARD_LOCAL_MEDIA_END
 
+        # ANIGUARD_OSS_INTELLIGENCE_START
+        intelligence_trigger = False
+        intelligence_reason = ""
+        perceptual_duplicate_trigger = False
+        if settings.intelligence_enabled and not privileged_sender:
+            image_bytes: bytes | None = None
+            if message.photo and settings.intelligence_ocr_enabled:
+                try:
+                    buffer = io.BytesIO()
+                    await bot.download(message.photo[-1], destination=buffer)
+                    image_bytes = buffer.getvalue()
+                except Exception as exc:
+                    logger.debug("Could not download photo for intelligence analysis: %s", exc)
+
+            intelligence_result = await intelligence_service.analyze(
+                text,
+                blocked_words=blocked_words,
+                image_bytes=image_bytes,
+            )
+            intelligence_trigger = bool(intelligence_result.block)
+            intelligence_reason = intelligence_result.reason_text
+
+            # ImageHash: detect visually identical/nearly identical repeated images,
+            # even when Telegram file_unique_id changes after recompression.
+            if intelligence_result.image_hash:
+                bucket = _perceptual_hash_buckets[chat.id]
+                hash_window = int(settings_data.get("duplicate_window_seconds", 30))
+                while bucket and now_mono - bucket[0][0] > hash_window:
+                    bucket.popleft()
+                try:
+                    current_hash = int(intelligence_result.image_hash, 16)
+                    similar = 0
+                    for _, sender_id, old_hash in bucket:
+                        try:
+                            distance = (current_hash ^ int(old_hash, 16)).bit_count()
+                        except Exception:
+                            continue
+                        if distance <= 6:
+                            similar += 1
+                    bucket.append((now_mono, membership.user_id, intelligence_result.image_hash))
+                    perceptual_duplicate_trigger = similar >= max(1, int(settings_data.get("duplicate_limit", 3)) - 1)
+                except Exception:
+                    pass
+        # ANIGUARD_OSS_INTELLIGENCE_END
+
         # Администраторы пропускают обычную автомодерацию, но запрещённое
         # визуальное содержимое удаляется для всех участников без исключения.
         if privileged_sender:
@@ -3092,6 +3148,8 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             (phishing_trigger, "phishing", "Ссылка похожа на фишинговую", True, True),
             (whitelist_trigger, "domain_whitelist", "Домен отсутствует в белом списке", False, False),
             (newbie_link_trigger, "newbie_link", text[:200] or "Ссылка от нового участника", False, False),
+            (intelligence_trigger, "oss_intelligence", intelligence_reason or "Интеллектуальный фильтр обнаружил нарушение", True, False),
+            (perceptual_duplicate_trigger, "perceptual_media_duplicate", "ImageHash: повторное или почти одинаковое изображение", True, False),
             (smart_spam_trigger, "smart_spam", "Сообщение распознано как спам", True, False),
             (financial_trigger, "financial_spam", "Подозрительное финансовое предложение", True, True),
             (giveaway_trigger, "fake_giveaway", "Подозрительный розыгрыш", True, True),

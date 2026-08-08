@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.integrations.game_systems import rating_service
+
 from .content import (
     ACHIEVEMENTS,
     BIJU,
@@ -1069,20 +1071,30 @@ async def arena_match(session: AsyncSession, user_id: int) -> str:
     delta = random.randint(17, 25)
     if won:
         profile.pvp_wins += 1
-        profile.arena_rating += delta
+        if opponent:
+            change = rating_service.duel(profile.arena_rating, opponent.arena_rating)
+            before = profile.arena_rating
+            profile.arena_rating = max(700, int(round(change.winner_after)))
+            opponent.pvp_losses += 1
+            opponent.arena_rating = max(700, int(round(change.loser_after)))
+            delta = max(1, profile.arena_rating - before)
+        else:
+            profile.arena_rating += delta
         profile.arena_tokens += 12
         profile.ryo += 500
-        if opponent:
-            opponent.pvp_losses += 1
-            opponent.arena_rating = max(700, opponent.arena_rating - max(8, delta // 2))
         _apply_meta_achievements(profile)
         return f"🏆 Победа над <b>{opponent_name}</b>! Рейтинг +{delta}, жетоны +12, рё +500.\nЛига: {arena_league(profile.arena_rating)}"
     profile.pvp_losses += 1
-    loss = max(8, delta // 2)
-    profile.arena_rating = max(700, profile.arena_rating - loss)
     if opponent:
+        change = rating_service.duel(opponent.arena_rating, profile.arena_rating)
+        before = profile.arena_rating
         opponent.pvp_wins += 1
-        opponent.arena_rating += max(8, delta // 2)
+        opponent.arena_rating = max(700, int(round(change.winner_after)))
+        profile.arena_rating = max(700, int(round(change.loser_after)))
+        loss = max(1, before - profile.arena_rating)
+    else:
+        loss = max(8, delta // 2)
+        profile.arena_rating = max(700, profile.arena_rating - loss)
     return f"💀 Поражение от <b>{opponent_name}</b>. Рейтинг -{loss}.\nЛига: {arena_league(profile.arena_rating)}"
 
 

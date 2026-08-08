@@ -19,6 +19,7 @@ from app.naruto_game import install_naruto_game
 from app.config import get_settings
 from app.db import init_db
 from app.monitoring import resource_monitor
+from app.integrations.runtime import integration_runtime
 
 # Подключаем Naruto RPG/MMO V4 до init_db/start_polling.
 install_naruto_game()
@@ -41,6 +42,7 @@ logging.basicConfig(
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await init_db()
+    await integration_runtime.start()
     bot_task = asyncio.create_task(start_polling(), name="telegram-bot-polling")
     resource_task = await resource_monitor.start()
     app.state.bot_task = bot_task
@@ -51,13 +53,14 @@ async def lifespan(app: FastAPI):
         bot_task.cancel()
         await asyncio.gather(bot_task, return_exceptions=True)
         await resource_monitor.stop()
+        await integration_runtime.stop()
         try:
             await stop_bot()
         except Exception:
             pass
 
 
-app = FastAPI(title="AniGuard", version="4.0.0", lifespan=lifespan)
+app = FastAPI(title="AniGuard", version="5.4.0", lifespan=lifespan)
 app.include_router(premium_account_router)
 app.include_router(api_router)
 app.include_router(store_router)

@@ -8,6 +8,8 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.integrations.game_systems import mission_state_service
+
 from .content import BLOODLINES, ELEMENTS, RANK_REQUIREMENTS, RANKS, VILLAGES
 from .engine import level_up_stats
 from .models import (
@@ -787,7 +789,7 @@ async def dynamic_mission_create(session: AsyncSession, user_id: int) -> str:
         rank=rank,
         mission_type=mission_type,
         status="active",
-        context={"region": region, "twist": twist, "stage": 1, "prepared": False},
+        context={"region": region, "twist": twist, "stage": 1, "prepared": False, "fsm_state": "accepted"},
         choices=choices,
         expires_at=utcnow() + timedelta(hours=6) if time_limited else None,
     )
@@ -835,6 +837,16 @@ async def dynamic_mission_prepare(session: AsyncSession, user_id: int) -> str:
         raise GameError("На подготовку нужно 500 рё.")
     profile.ryo -= 500
     context = _dict(row.context)
+    state = str(context.get("fsm_state") or "accepted")
+    flow = mission_state_service.create(state)
+    try:
+        if hasattr(flow, "prepare"):
+            flow.prepare()
+            context["fsm_state"] = str(getattr(flow, "state", "preparing"))
+        else:
+            context["fsm_state"] = "preparing"
+    except Exception:
+        context["fsm_state"] = "preparing"
     context["prepared"] = True
     context["intel_bonus"] = 0.12
     row.context = context
@@ -859,11 +871,28 @@ async def dynamic_mission_choose(session: AsyncSession, user_id: int, choice: st
     if choice not in {"direct", "investigate", "negotiate", "retreat"}:
         raise GameError("Выбор: direct|investigate|negotiate|retreat.")
     context = _dict(row.context)
+    fsm_state = str(context.get("fsm_state") or "accepted")
+    flow = mission_state_service.create(fsm_state)
+    try:
+        if fsm_state == "accepted" and hasattr(flow, "prepare"):
+            flow.prepare()
+        if str(getattr(flow, "state", fsm_state)) == "preparing" and hasattr(flow, "depart"):
+            flow.depart()
+        if choice == "direct" and hasattr(flow, "engage"):
+            flow.engage()
+        elif choice in {"investigate", "negotiate"} and hasattr(flow, "decide"):
+            flow.decide()
+        context["fsm_state"] = str(getattr(flow, "state", "travelling"))
+    except Exception:
+        context["fsm_state"] = "travelling"
+    row.context = context
     if choice == "retreat":
         row.status = "failed"
         row.completed_at = now
         penalty = 2 if row.rank in {"D", "C"} else 8
         profile.reputation -= penalty
+        context["fsm_state"] = "failed"
+        row.context = context
         row.outcome = {"choice": choice, "success": False, "reason": "retreat"}
         _append_profile_history(profile, f"Отступил с живой миссии {row.rank}-ранга.", "mission")
         return f"🏃 Вы отступили. Репутация: -{penalty}. Основной сюжет не потерян."
@@ -888,6 +917,8 @@ async def dynamic_mission_choose(session: AsyncSession, user_id: int, choice: st
         profile.missions_completed += 1
         ups = level_up_stats(profile)
         row.status = "completed"
+        context["fsm_state"] = "completed"
+        row.context = context
         row.completed_at = now
         row.outcome = {"choice": choice, "success": True, "reward": reward, "xp": xp}
         _append_profile_history(profile, f"Завершил живую миссию «{row.title}» ({row.rank}).", "mission")
@@ -897,6 +928,8 @@ async def dynamic_mission_choose(session: AsyncSession, user_id: int, choice: st
         return f"✅ <b>Миссия завершена</b>\nРешение: {choice}\nНаграда: {reward:,} рё · {xp:,} XP · репутация +{rank_mult*2}{note}"
     profile.hp = max(1, profile.hp - max(8, profile.max_hp // 10))
     row.status = "failed"
+    context["fsm_state"] = "failed"
+    row.context = context
     row.completed_at = now
     row.outcome = {"choice": choice, "success": False, "twist": context.get("twist")}
     _append_profile_history(profile, f"Провалил живую миссию «{row.title}»; история продолжилась с последствиями.", "mission")

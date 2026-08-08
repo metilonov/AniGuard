@@ -12,6 +12,7 @@ from aiogram.types import CallbackQuery, FSInputFile, InlineKeyboardButton, Inli
 from sqlalchemy import select
 
 from app.db import SessionFactory
+from app.integrations.game_systems import world_graph_service
 from app.models import Membership
 from app.roles import normalize_penalty_status
 from app.services import active_restrictions, refresh_membership_state
@@ -895,6 +896,27 @@ async def clan_handler(message: Message, command: CommandObject) -> None:
 @router.message(Command("arena"))
 async def arena_handler(message: Message) -> None:
     await _answer_game(message, lambda s: arena_match(s, message.from_user.id), markup=_arena_menu(), screen="battle")
+
+
+@router.message(Command("route", "маршрут"))
+async def route_handler(message: Message, command: CommandObject) -> None:
+    if not message.from_user:
+        return
+    args = (command.args or "").strip().lower().split()
+    async with SessionFactory() as session:
+        profile = await require_profile(session, message.from_user.id)
+    source = profile.village
+    target = args[-1] if args else "konoha"
+    aliases = {
+        "коноха": "konoha", "суна": "suna", "кири": "kiri", "кумо": "kumo", "ива": "iwa",
+        "konoha": "konoha", "suna": "suna", "kiri": "kiri", "kumo": "kumo", "iwa": "iwa",
+    }
+    target = aliases.get(target, target)
+    route = world_graph_service.shortest_route(source, target)
+    if not route:
+        await message.answer("🗺 Маршрут между этими деревнями не найден.")
+        return
+        await message.answer("🗺 <b>Маршрут мира шиноби</b>\n\n" + " → ".join(route))
 
 
 @router.message(Command("world"))

@@ -1,0 +1,4 @@
+AniGuard Alembic environment.
+Create migration: alembic revision --autogenerate -m "description"
+Apply migrations: alembic upgrade head
+Existing runtime additive migrations in app/db.py remain for backward compatibility.

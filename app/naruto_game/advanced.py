@@ -30,6 +30,8 @@ from .models import (
     utcnow,
 )
 from .service import GameError, require_profile
+from .v55.npc_memory import npc_memory_service_v2
+from .v55.missions import procedural_mission_service
 
 
 # ---------------------------------------------------------------------------
@@ -617,6 +619,18 @@ async def npc_memory_add(
     row.trust = _clamp(row.trust + trust)
     row.respect = _clamp(row.respect + respect)
     row.suspicion = _clamp(row.suspicion + suspicion)
+    # V5.5 keeps a second, semantic memory stream for meaning-based recall.
+    try:
+        await npc_memory_service_v2.remember(
+            session,
+            user_id=user_id,
+            npc_key=npc_key,
+            text=text,
+            importance=max(0.1, min(1.0, int(importance) / 3.0)),
+            tags=["legacy_npc_memory"],
+        )
+    except Exception:
+        pass
 
 
 async def npc_memories_text(session: AsyncSession, user_id: int, npc_key: str) -> str:
@@ -776,6 +790,14 @@ async def dynamic_mission_create(session: AsyncSession, user_id: int) -> str:
     rank = _mission_rank(profile)
     region = random.choice(MISSION_REGIONS)
     twist = random.choice(MISSION_TWISTS)
+    try:
+        generated = await procedural_mission_service.generate(session, profile, salt="legacy-livemission")
+        objective = f"{generated.goal.capitalize()} — {generated.customer}"
+        rank = generated.rank
+        region = generated.place
+        twist = f"{generated.obstacle}. {generated.twist}"
+    except Exception:
+        generated = None
     choices = [
         {"key": "direct", "name": "⚔️ Действовать напрямую"},
         {"key": "investigate", "name": "🕵 Собрать больше информации"},
@@ -789,7 +811,16 @@ async def dynamic_mission_create(session: AsyncSession, user_id: int) -> str:
         rank=rank,
         mission_type=mission_type,
         status="active",
-        context={"region": region, "twist": twist, "stage": 1, "prepared": False, "fsm_state": "accepted"},
+        context={
+            "region": region,
+            "twist": twist,
+            "stage": 1,
+            "prepared": False,
+            "fsm_state": "accepted",
+            "v55_choice": getattr(generated, "choice", None),
+            "v55_reward_ryo": getattr(generated, "reward_ryo", None),
+            "v55_key": getattr(generated, "key", None),
+        },
         choices=choices,
         expires_at=utcnow() + timedelta(hours=6) if time_limited else None,
     )

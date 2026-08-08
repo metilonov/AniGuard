@@ -13,6 +13,8 @@ from app.models import Base
 # Import feature models so their tables are present in Base.metadata.
 import app.naruto_game.models  # noqa: F401
 import app.naruto_game.v3_models  # noqa: F401
+import app.naruto_game.v55_models  # noqa: F401
+import app.moderation_v2.models  # noqa: F401
 
 config = context.config
 if config.config_file_name is not None:

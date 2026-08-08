@@ -970,6 +970,12 @@ svg{display:block}
         ${dashboardCard('Настройки рекламы', 'Аудитория и параметры расчёта рекламной стоимости.', 'advertising-settings', 'Настроить', 'action-ad-settings', 'secondary', true)}
       </div>
 
+      <div class="section-head"><h2>AniGuard V5.5</h2><span>Intelligence + Living MMO</span></div>
+      <div class="dashboard-grid">
+        ${dashboardCard('Центр автомодерации 2.0', 'Risk-score, память нарушителей, AntiRaid 2.0, false-positive и Moderation Sandbox.', 'v55-intelligence', 'Открыть', 'overview', 'primary')}
+        ${dashboardCard('MMO Director 2.0', 'Живые события, напряжение мира, территории, войны деревень и экономика.', 'v55-world', 'Открыть', 'overview')}
+      </div>
+
       <div class="section-head"><h2>Последние события</h2><span>${data.logs.length} записей</span></div>
       <div class="list event-list">
         ${data.logs.length ? data.logs.slice(0, 10).map(item => {
@@ -1872,7 +1878,63 @@ svg{display:block}
     `);
   }
 
+  async function v55IntelligenceSheet(){
+    const [analytics, health] = await Promise.all([
+      api('/api/admin/v55/moderation-analytics?hours=24'),
+      api('/api/admin/v55/health')
+    ]);
+    const actions = analytics.actions || {};
+    const topUsers = analytics.top_users || [];
+    const recentEvents = analytics.recent_events || [];
+    openSheet('Центр автомодерации 2.0', 'Risk-score, память нарушителей и Sandbox', `
+      <div class="metrics">
+        ${metric('Risk events', fmt(analytics.total_events || 0), 'Последние 24 часа', 'metric-threats')}
+        ${metric('Средний риск', Number(analytics.average_risk || 0).toFixed(1), '0–100', 'metric-security')}
+        ${metric('Удаления', fmt(actions.delete || 0), 'По решению V5.5', 'metric-reports')}
+        ${metric('Муты/карантин', fmt((actions.mute || 0) + (actions.quarantine || 0)), 'Высокий риск', 'metric-cases')}
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>Runtime</h3>
+        <p>Redis: ${health.runtime?.redis_connected ? 'подключён' : 'fallback'} · workers: ${health.worker_queue?.workers || 0} · очередь: ${health.worker_queue?.size || 0}/${health.worker_queue?.capacity || 0}</p>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>Топ риска</h3>
+        <div class="list">${topUsers.length ? topUsers.map(row => `<div class="row"><div class="row-copy"><span class="row-title">User ${row.user_id}</span><span class="row-sub">Событий ${row.events} · max risk ${Number(row.max_risk || 0).toFixed(1)}</span></div></div>`).join('') : '<p>За выбранный период событий нет.</p>'}</div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>Последние risk-события</h3>
+        <div class="list">${recentEvents.length ? recentEvents.map(row => `<div class="row"><div class="row-copy"><span class="row-title">#${row.id} · User ${row.user_id} · risk ${Number(row.risk_score || 0).toFixed(1)}</span><span class="row-sub">${escapeHtml(row.action)} · ${escapeHtml((row.reasons || []).slice(0,2).join('; ') || 'без причины')}</span></div><div class="row-extra">${row.false_positive ? '<span class="badge success">false positive</span>' : `<button class="secondary" data-v55-fp="${row.id}">Ложное</button>`}</div></div>`).join('') : '<p>Risk-событий пока нет.</p>'}</div>
+      </div>
+      <div class="card" style="margin-top:12px">
+        <h3>Moderation Sandbox</h3>
+        <p>Проверка текста без удаления сообщения и без наказания пользователя.</p>
+        <div class="field"><label>Текст</label><textarea id="v55SandboxText" rows="5" placeholder="Вставьте сообщение для проверки"></textarea></div>
+        <div class="field"><label>Запрещённые слова, через запятую</label><input id="v55SandboxWords" placeholder="слово1, слово2"></div>
+        <button class="primary" id="v55SandboxRun">Проверить</button>
+        <div id="v55SandboxResult" class="console" style="margin-top:10px;display:none"></div>
+      </div>
+    `);
+  }
+
+  async function v55WorldSheet(){
+    const world = await api('/api/admin/v55/world');
+    const events = world.events || [];
+    const wars = world.wars || [];
+    const territories = world.territories || {};
+    const taxes = world.taxes || {};
+    const recentPrices = world.recent_prices || [];
+    openSheet('MMO Director 2.0', `Тик ${world.tick} · напряжение ${Number(world.tension || 0).toFixed(1)}%`, `
+      <div class="card"><h3>${escapeHtml(world.epoch || 'Мир шиноби')}</h3><p>Событий: ${events.length} · войн: ${wars.length} · территорий: ${Object.keys(territories).length}</p><p>Налоги: ${Object.keys(taxes).length ? Object.entries(taxes).map(([v,x]) => `${escapeHtml(v)} ${Number(x).toFixed(1)}%`).join(' · ') : '0%'}</p></div>
+      <div class="card" style="margin-top:10px"><h3>События</h3>${events.length ? events.map(event => `<p>• ${escapeHtml(event.title || event.kind || 'Событие')}</p>`).join('') : '<p>Спокойный период.</p>'}</div>
+      <div class="card" style="margin-top:10px"><h3>Войны</h3>${wars.length ? wars.map(war => `<p>• ${escapeHtml(war.attacker)} vs ${escapeHtml(war.defender)} — ${war.score?.[0] || 0}:${war.score?.[1] || 0}</p>`).join('') : '<p>Активных войн нет.</p>'}</div>
+      <div class="card" style="margin-top:10px"><h3>Последние цены</h3>${recentPrices.length ? recentPrices.slice(-8).reverse().map(row => `<p>• ${escapeHtml(row.village || '—')} · ${escapeHtml(row.item || 'item')} — ${fmt(row.price || 0)} рё</p>`).join('') : '<p>Торговая история пока пуста.</p>'}</div>
+      <button class="primary" id="v55WorldTick" style="margin-top:12px">Выполнить тик мира</button>
+    `);
+  }
+
   async function handleAction(name){
+    if (name === 'v55-intelligence') await v55IntelligenceSheet();
+    if (name === 'v55-world') await v55WorldSheet();
     if (name === 'grant-premium') premiumForm();
     if (name === 'coin-manager') coinsForm();
     if (name === 'broadcast') broadcastSheet();
@@ -1980,6 +2042,31 @@ svg{display:block}
 
     document.addEventListener('click', async (e) => {
       try {
+        if (e.target.matches('[data-v55-fp]')) {
+          const id = Number(e.target.dataset.v55Fp);
+          await post(`/api/admin/v55/risk-events/${id}/false-positive`, {value:true});
+          await v55IntelligenceSheet();
+          showToast('Отмечено как false positive');
+          return;
+        }
+        if (e.target.id === 'v55SandboxRun') {
+          const text = $('#v55SandboxText')?.value.trim() || '';
+          if (!text) throw new Error('Введите текст для проверки');
+          const blocked_words = ($('#v55SandboxWords')?.value || '').split(',').map(v => v.trim()).filter(Boolean);
+          const result = await post('/api/admin/v55/moderation-sandbox', {text, blocked_words});
+          const node = $('#v55SandboxResult');
+          if (node) {
+            node.style.display = 'block';
+            node.textContent = `Risk: ${result.risk_score}/100\nAction: ${result.action}\nReasons: ${(result.reasons || []).join('; ') || 'нет'}\nFactors: ${JSON.stringify(result.factors || {}, null, 2)}`;
+          }
+          return;
+        }
+        if (e.target.id === 'v55WorldTick') {
+          await post('/api/admin/v55/world/tick', {});
+          await v55WorldSheet();
+          showToast('Мир обновлён');
+          return;
+        }
         const actionNode = e.target.closest('[data-action]');
         if (actionNode) await handleAction(actionNode.dataset.action);
 

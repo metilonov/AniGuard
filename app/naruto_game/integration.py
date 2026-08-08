@@ -8,10 +8,12 @@ from aiogram.types import BotCommand, BotCommandScopeChat
 # therefore all Naruto RPG tables are created without a separate migration package.
 from . import models as _models  # noqa: F401
 from . import v3_models as _v3_models  # noqa: F401
+from . import v55_models as _v55_models  # noqa: F401
 from .router import router as naruto_router
 from .extended_router import router as extended_router
 from .advanced_router import router as advanced_router
 from .v3_router import router as v3_router
+from .v55_router import router as v55_router
 from .social_router import SocialPresenceMiddleware, router as social_router
 
 logger = logging.getLogger(__name__)
@@ -73,6 +75,17 @@ _GAME_COMMANDS = [
     BotCommand(command="bijuu", description="Уникальные биджу сервера"),
     BotCommand(command="newspaper", description="Газета мира шиноби"),
     BotCommand(command="worldchronicle", description="Мировая летопись MMO"),
+    BotCommand(command="director", description="MMO Director 2.0 — состояние живого мира"),
+    BotCommand(command="route55", description="Живой маршрут между деревнями"),
+    BotCommand(command="mission55", description="Процедурная миссия V5.5"),
+    BotCommand(command="match55", description="PvP 2.0 — подбор и очередь 1v1/3v3/clan"),
+    BotCommand(command="raidqueue55", description="Redis-очередь глобального рейда"),
+    BotCommand(command="economy55", description="Динамическая экономика V5.5"),
+    BotCommand(command="tax55", description="Налог деревни 0–5% для Каге"),
+    BotCommand(command="lineage55", description="Родословная и наследие"),
+    BotCommand(command="npcmemory55", description="Семантическая память NPC"),
+    BotCommand(command="war55", description="Войны деревень V5.5"),
+    BotCommand(command="capture55", description="Захват живой территории V5.5"),
 ]
 
 
@@ -120,6 +133,8 @@ def install_naruto_game() -> None:
     # before the broad social natural-language handler.
     if v3_router.parent_router is None:
         naruto_router.include_router(v3_router)
+    if v55_router.parent_router is None:
+        naruto_router.include_router(v55_router)
     if social_router.parent_router is None:
         naruto_router.include_router(social_router)
 

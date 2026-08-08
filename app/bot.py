@@ -42,7 +42,15 @@ from app.game_action_catalog import is_moderation_collision, match_game_action
 from app.config import get_settings
 from app.media_safety import classify_message_media
 from app.integrations.moderation_intelligence import intelligence_service
+from app.moderation_v2.engine import moderation_engine_v2
+from app.moderation_v2.worker import moderation_worker_pool
+from app.moderation_v2.anti_raid import anti_raid_service
+from app.moderation_v2.media_memory import media_memory_service
+from app.moderation_v2.models import RaidIncident
 from app.integrations.status import integration_status_text
+from app.integrations.runtime import integration_runtime
+from app.plugins import plugin_registry
+from app.moderation_v2.sandbox import run_sandbox
 from app.defaults import default_basic_commands
 from app.db import SessionFactory
 from app.models import (
@@ -1387,6 +1395,61 @@ async def integrations_handler(message: Message) -> None:
     await message.answer(integration_status_text())
 
 
+@router.message(Command("v55", "health55"))
+async def v55_status_handler(message: Message) -> None:
+    if not message.from_user or message.from_user.id not in settings.admin_ids:
+        return
+    runtime = await integration_runtime.health()
+    plugins = plugin_registry.health()
+    await message.answer(
+        "🛡 <b>AniGuard V5.5</b>\n\n"
+        f"Плагины: <b>{plugins['healthy']}/{plugins['total']}</b>\n"
+        f"Redis: <b>{'online' if runtime['redis_connected'] else 'fallback'}</b>\n"
+        f"Scheduler: <b>{'online' if runtime['scheduler'] else 'off'}</b>\n"
+        f"Moderation workers: <b>{len(moderation_worker_pool.tasks)}</b>\n"
+        f"Очередь ML/OCR: <b>{moderation_worker_pool.queue.qsize()}/{moderation_worker_pool.queue.maxsize}</b>"
+    )
+
+
+@router.message(Command("modsandbox"))
+async def moderation_sandbox_handler(message: Message, command: CommandObject) -> None:
+    if not message.from_user or message.from_user.id not in settings.admin_ids:
+        return
+    text_to_check = (command.args or "").strip()
+    if not text_to_check:
+        await message.answer("Использование: <code>/modsandbox текст сообщения</code>")
+        return
+    async with SessionFactory() as session:
+        blocked_words: list[str] = []
+        sandbox_settings: dict[str, Any] = {
+            "risk_warn_threshold": settings.risk_warn_threshold,
+            "risk_delete_threshold": settings.risk_delete_threshold,
+            "risk_mute_threshold": settings.risk_mute_threshold,
+            "risk_quarantine_threshold": settings.risk_quarantine_threshold,
+        }
+        if message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
+            chat_settings = await get_merged_settings(session, message.chat.id)
+            blocked_words = [str(x) for x in chat_settings.get("blocked_words", [])]
+            sandbox_settings.update(chat_settings)
+        result = await run_sandbox(
+            session,
+            text=text_to_check,
+            blocked_words=blocked_words,
+            chat_id=-abs(message.chat.id),
+            user_id=-abs(message.from_user.id),
+            settings=sandbox_settings,
+        )
+        await session.rollback()
+    reasons = "\n".join(f"• {html.escape(str(reason))}" for reason in result.get("reasons", [])) or "• Причин высокого риска нет"
+    await message.answer(
+        "🧪 <b>Moderation Sandbox</b>\n\n"
+        f"Risk: <b>{result['risk_score']}/100</b>\n"
+        f"Действие: <b>{html.escape(str(result['action']))}</b>\n\n"
+        f"{reasons}\n\n"
+        "Это тест: сообщение не удалялось и наказание не применялось."
+    )
+
+
 @router.message(Command("promo"))
 async def promo_handler(message: Message, command: CommandObject) -> None:
     code = (command.args or "").strip().upper()
@@ -2480,10 +2543,23 @@ async def new_members_handler(message: Message) -> None:
         for _ in message.new_chat_members:
             join_bucket.append(now_mono)
         raid_detected = len(join_bucket) >= int(chat_settings.get("anti_raid_join_threshold", chat_settings.get("raid_join_limit", 8)))
+        v55_join_signal = None
+        if settings.anti_raid_v2_enabled and bool(chat_settings.get("anti_raid_v2_enabled", True)):
+            v55_join_signal = anti_raid_service.observe_join(
+                chat.id,
+                len(message.new_chat_members),
+                {
+                    **chat_settings,
+                    "anti_raid_v2_lock_threshold": chat_settings.get("anti_raid_v2_lock_threshold", settings.anti_raid_v2_lock_threshold),
+                    "anti_raid_v2_lock_seconds": chat_settings.get("anti_raid_v2_lock_seconds", settings.anti_raid_v2_lock_seconds),
+                },
+            )
+            raid_detected = raid_detected or v55_join_signal.lockdown
         raid_lock_enabled = bool(
             chat_settings.get("anti_raid_enabled", False)
             or chat_settings.get("raid_lockdown_enabled", chat_settings.get("premium_raid_lockdown_enabled", False))
             or chat_settings.get("anti_raid_auto_enabled", False)
+            or (settings.anti_raid_v2_enabled and chat_settings.get("anti_raid_v2_enabled", True))
         )
         if raid_detected and raid_lock_enabled and not chat_settings.get("chat_locked", False):
             try:
@@ -2502,17 +2578,36 @@ async def new_members_handler(message: Message) -> None:
                     enabled=True,
                     reason=f"За {raid_window} сек. вступило {len(join_bucket)} участников",
                 )
+                raid_reason = (
+                    "; ".join(v55_join_signal.reasons)
+                    if v55_join_signal and v55_join_signal.reasons
+                    else f"За {raid_window} сек. вступило {len(join_bucket)} участников"
+                )
                 await add_log(
                     session,
                     chat.id,
                     "auto_raid_lockdown",
                     actor_id=message.from_user.id if message.from_user else None,
-                    reason=f"За {raid_window} сек. вступило {len(join_bucket)} участников",
+                    reason=raid_reason[:500],
                 )
+                if v55_join_signal:
+                    session.add(RaidIncident(
+                        chat_id=chat.id,
+                        severity=v55_join_signal.severity,
+                        mode="lockdown",
+                        details={"reasons": v55_join_signal.reasons, "source": "join-burst"},
+                    ))
                 await message.answer(
                     "<b>AniGuard включил экстренную защиту.</b> "
                     "Обнаружено массовое вступление, отправка сообщений временно закрыта."
                 )
+                if v55_join_signal and v55_join_signal.lockdown:
+                    asyncio.create_task(
+                        _unlock_chat_later(
+                            chat.id,
+                            int(chat_settings.get("anti_raid_v2_lock_seconds", settings.anti_raid_v2_lock_seconds)),
+                        )
+                    )
             except Exception:
                 pass
 
@@ -2765,6 +2860,8 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             *,
             add_warning: bool = True,
             quarantine: bool = False,
+            forced_mute_seconds: int | None = None,
+            extra_details: dict[str, Any] | None = None,
         ) -> bool:
             await delete_message()
             await cleanup_recent_messages()
@@ -2776,6 +2873,13 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 try:
                     await bot.restrict_chat_member(chat.id, membership.user_id, quarantine_permissions(), until_date=until)
                     user_member.quarantined_until = until
+                except Exception:
+                    pass
+            if forced_mute_seconds and forced_mute_seconds > 0 and not quarantine:
+                until = utcnow() + timedelta(seconds=max(30, int(forced_mute_seconds)))
+                try:
+                    await bot.restrict_chat_member(chat.id, membership.user_id, muted_permissions(), until_date=until)
+                    user_member.muted_until = until
                 except Exception:
                     pass
             if premium_access and enabled("punishment_ladder_enabled", "premium_punishment_ladder_enabled"):
@@ -2819,7 +2923,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 action_name,
                 target_id=membership.user_id,
                 reason=reason[:500],
-                details={"warnings": user_member.warnings, "message_id": message.message_id},
+                details={"warnings": user_member.warnings, "message_id": message.message_id, **(extra_details or {})},
             )
             await session.commit()
             return True
@@ -2955,6 +3059,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
         # ANIGUARD_LOCAL_MEDIA_START
         local_media_safety_trigger = False
         local_media_safety_reason = ""
+        local_labels: list[str] = []
         local_media_premium = premium_access
 
         if not local_media_premium:
@@ -2992,20 +3097,37 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
         # ANIGUARD_LOCAL_MEDIA_END
 
         # ANIGUARD_OSS_INTELLIGENCE_START
+        intelligence_result = None
         intelligence_trigger = False
         intelligence_reason = ""
         perceptual_duplicate_trigger = False
+        media_memory_unsafe_trigger = False
+        image_bytes: bytes | None = None
         if settings.intelligence_enabled and not privileged_sender:
-            image_bytes: bytes | None = None
-            if message.photo and settings.intelligence_ocr_enabled:
+            # Download one representative visual frame for OCR + pHash. This covers
+            # photos, static stickers, image documents and animation/video thumbnails.
+            media_source = None
+            if message.photo:
+                media_source = message.photo[-1]
+            elif message.sticker and not getattr(message.sticker, "is_animated", False) and not getattr(message.sticker, "is_video", False):
+                media_source = message.sticker
+            elif message.document and str(getattr(message.document, "mime_type", "") or "").startswith("image/"):
+                media_source = message.document
+            elif message.animation and getattr(message.animation, "thumbnail", None):
+                media_source = message.animation.thumbnail
+            elif message.video and getattr(message.video, "thumbnail", None):
+                media_source = message.video.thumbnail
+            if media_source is not None:
                 try:
-                    buffer = io.BytesIO()
-                    await bot.download(message.photo[-1], destination=buffer)
-                    image_bytes = buffer.getvalue()
+                    size = int(getattr(media_source, "file_size", 0) or 0)
+                    if size <= 12_000_000:
+                        buffer = io.BytesIO()
+                        await bot.download(media_source, destination=buffer)
+                        image_bytes = buffer.getvalue()
                 except Exception as exc:
-                    logger.debug("Could not download photo for intelligence analysis: %s", exc)
+                    logger.debug("Could not download visual media for intelligence analysis: %s", exc)
 
-            intelligence_result = await intelligence_service.analyze(
+            intelligence_result = await moderation_worker_pool.analyze(
                 text,
                 blocked_words=blocked_words,
                 image_bytes=image_bytes,
@@ -3034,15 +3156,35 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                     perceptual_duplicate_trigger = similar >= max(1, int(settings_data.get("duplicate_limit", 3)) - 1)
                 except Exception:
                     pass
+
+            # V5.5 persistent pHash memory survives bot restarts and Telegram recompression.
+            if intelligence_result.image_hash:
+                try:
+                    known_duplicate, known_unsafe = await media_memory_service.remember(
+                        session,
+                        chat_id=chat.id,
+                        user_id=membership.user_id,
+                        phash=intelligence_result.image_hash,
+                        unsafe=local_media_safety_trigger,
+                        labels=local_labels,
+                    )
+                    perceptual_duplicate_trigger = perceptual_duplicate_trigger or known_duplicate
+                    if known_unsafe:
+                        media_memory_unsafe_trigger = True
+                        if not local_media_safety_trigger:
+                            intelligence_trigger = True
+                            intelligence_reason = "Media Memory: изображение похоже на ранее заблокированный контент"
+                except Exception as exc:
+                    logger.debug("Could not persist media fingerprint: %s", exc)
         # ANIGUARD_OSS_INTELLIGENCE_END
 
         # Администраторы пропускают обычную автомодерацию, но запрещённое
         # визуальное содержимое удаляется для всех участников без исключения.
         if privileged_sender:
-            if local_media_safety_trigger:
+            if local_media_safety_trigger or media_memory_unsafe_trigger:
                 applied = await apply_automatic_violation(
                     "local_unsafe_media",
-                    local_media_safety_reason or "Обнаружен запрещённый визуальный контент",
+                    local_media_safety_reason or intelligence_reason or "Обнаружен запрещённый визуальный контент",
                     add_warning=False,
                     quarantine=False,
                 )
@@ -3083,6 +3225,51 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 flood_limit = max(3, flood_limit // 2)
         flood_trigger = len(flood_bucket) > flood_limit
 
+        # AniGuard V5.5 AntiRaid 2.0 correlates message bursts across different accounts.
+        raid_signal = None
+        if settings.anti_raid_v2_enabled and bool(settings_data.get("anti_raid_v2_enabled", True)):
+            raid_signal = anti_raid_service.observe_message(
+                chat.id,
+                membership.user_id,
+                text,
+                has_link=has_link_any,
+                settings={
+                    **settings_data,
+                    "anti_raid_v2_lock_threshold": settings_data.get("anti_raid_v2_lock_threshold", settings.anti_raid_v2_lock_threshold),
+                    "anti_raid_v2_lock_seconds": settings_data.get("anti_raid_v2_lock_seconds", settings.anti_raid_v2_lock_seconds),
+                },
+            )
+            if raid_signal.lockdown and not settings_data.get("chat_locked", False):
+                try:
+                    chat_info = await bot.get_chat(chat.id)
+                    if chat_info.permissions and "permissions_before_lock" not in settings_data:
+                        settings_data["permissions_before_lock"] = chat_info.permissions.model_dump(exclude_none=True)
+                    await bot.set_chat_permissions(chat.id, ChatPermissions(can_send_messages=False))
+                    settings_data["chat_locked"] = True
+                    chat.settings = settings_data
+                    session.add(RaidIncident(
+                        chat_id=chat.id,
+                        severity=raid_signal.severity,
+                        mode="lockdown",
+                        details={"reasons": raid_signal.reasons, "source": "message-correlation"},
+                    ))
+                    await add_log(
+                        session,
+                        chat.id,
+                        "anti_raid_v2_lockdown",
+                        target_id=membership.user_id,
+                        reason="; ".join(raid_signal.reasons)[:500] or "AntiRaid 2.0",
+                        details={"severity": raid_signal.severity},
+                    )
+                    asyncio.create_task(
+                        _unlock_chat_later(
+                            chat.id,
+                            int(settings_data.get("anti_raid_v2_lock_seconds", settings.anti_raid_v2_lock_seconds)),
+                        )
+                    )
+                except Exception:
+                    logger.exception("AntiRaid 2.0 could not lock chat %s", chat.id)
+
         rules = (await session.scalars(select(ModerationRule).where(ModerationRule.chat_id == chat.id, ModerationRule.enabled.is_(True)))).all()
         signals = {"flood": flood_trigger, "newbie_link": newbie_link_trigger, "blocked_word": blocked_trigger, "mass_mentions": mass_mentions_trigger}
         for rule in rules:
@@ -3116,6 +3303,94 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             await session.commit()
             if stopped:
                 return True
+
+        # If a legacy hard-rule is already guaranteed to act, Moderation V2 still
+        # records/explains the risk event but does not add a second warning.
+        legacy_known_trigger = any((
+            enabled("anti_flood_enabled") and flood_trigger, duplicate_trigger, line_trigger,
+            long_trigger, caps_trigger, emoji_trigger, hashtag_trigger, mass_mentions_trigger,
+            command_flood_trigger, invisible_trigger, mixed_trigger,
+            enabled("word_filter_enabled") and blocked_trigger, forward_trigger, channel_trigger,
+            media_trigger, sticker_trigger, voice_trigger, dangerous_file_trigger, contact_trigger,
+            poll_trigger, game_trigger, custom_emoji_trigger, newcomer_media_trigger,
+            media_duplicate_trigger, invite_trigger, short_trigger, hidden_trigger, phishing_trigger,
+            whitelist_trigger, newbie_link_trigger, intelligence_trigger, perceptual_duplicate_trigger,
+            smart_spam_trigger, financial_trigger, giveaway_trigger, coordinated_trigger,
+            image_text_trigger, local_media_safety_trigger, media_memory_unsafe_trigger, suspicious_newcomer,
+        ))
+
+        # Unified Moderation Engine 2.0: combine independent weak/strong signals
+        # with decaying offender history into one explainable risk score.
+        risk_decision = None
+        if settings.moderation_v2_enabled and bool(settings_data.get("moderation_v2_enabled", True)):
+            risk_settings = {
+                **settings_data,
+                "risk_warn_threshold": settings_data.get("risk_warn_threshold", settings.risk_warn_threshold),
+                "risk_delete_threshold": settings_data.get("risk_delete_threshold", settings.risk_delete_threshold),
+                "risk_mute_threshold": settings_data.get("risk_mute_threshold", settings.risk_mute_threshold),
+                "risk_quarantine_threshold": settings_data.get("risk_quarantine_threshold", settings.risk_quarantine_threshold),
+                "risk_mute_seconds": settings_data.get("risk_mute_seconds", settings.risk_mute_seconds),
+                "risk_quarantine_seconds": settings_data.get("risk_quarantine_seconds", settings.risk_quarantine_seconds),
+            }
+            risk_decision = await moderation_engine_v2.evaluate(
+                session,
+                chat_id=chat.id,
+                user_id=membership.user_id,
+                message_id=message.message_id,
+                text=text,
+                intelligence=intelligence_result,
+                signals={
+                    "flood": flood_trigger,
+                    "duplicate": duplicate_trigger,
+                    "coordinated": coordinated_trigger,
+                    "newcomer": newcomer,
+                    "newcomer_link": newbie_link_trigger,
+                    "mass_mentions": mass_mentions_trigger,
+                    "blocked_word": enabled("word_filter_enabled") and blocked_trigger,
+                    "dangerous_file": dangerous_file_trigger,
+                    "invite_link": invite_trigger,
+                    "short_link": short_trigger,
+                    "hidden_link": hidden_trigger,
+                    "smart_spam": smart_spam_trigger,
+                    "financial": financial_trigger,
+                    "giveaway": giveaway_trigger,
+                    "phishing": phishing_trigger,
+                    "unsafe_media": local_media_safety_trigger or media_memory_unsafe_trigger,
+                    "media_duplicate": perceptual_duplicate_trigger or media_duplicate_trigger,
+                    "image_text": image_text_trigger,
+                    "suspicious_newcomer": suspicious_newcomer,
+                    "caps": caps_trigger,
+                    "emoji_flood": emoji_trigger,
+                    "line_flood": line_trigger,
+                    "raid": (raid_signal.severity / 100.0) if raid_signal else 0.0,
+                },
+                settings=risk_settings,
+            )
+
+            if risk_decision.action == "warn" and not legacy_known_trigger:
+                user_member.warnings += 1
+                await sync_penalty_status_from_warnings(
+                    session, chat_id=chat.id, actor_id=message.from_user.id,
+                    membership=user_member, settings=settings_data, bot=bot,
+                )
+                await add_log(
+                    session,
+                    chat.id,
+                    "risk_warn_v2",
+                    target_id=membership.user_id,
+                    reason=("; ".join(risk_decision.reasons) or "Moderation Engine 2.0")[:500],
+                    details={"risk_score": risk_decision.score, "factors": risk_decision.factors},
+                )
+                await session.commit()
+            elif risk_decision.blocks_message:
+                return await apply_automatic_violation(
+                    f"risk_{risk_decision.action}_v2",
+                    ("; ".join(risk_decision.reasons) or f"Risk {risk_decision.score}/100")[:500],
+                    add_warning=True,
+                    quarantine=risk_decision.action == "quarantine",
+                    forced_mute_seconds=risk_decision.mute_seconds if risk_decision.action == "mute" else None,
+                    extra_details={"risk_score": risk_decision.score, "factors": risk_decision.factors},
+                )
 
         checks = [
             (enabled("anti_flood_enabled") and flood_trigger, "auto_flood", "Превышен лимит сообщений", True, False),

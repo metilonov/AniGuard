@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 # Premium аккаунта к существующему обработчику Telegram Stars.
 from app.premium_account import router as premium_account_router
 from app.api import router as api_router
+from app.v55_api import router as v55_api_router
 from app.store import router as store_router
 from app.bot import start_polling, stop_bot
 from app.naruto_game import install_naruto_game
@@ -60,9 +61,10 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="AniGuard", version="5.4.0", lifespan=lifespan)
+app = FastAPI(title="AniGuard", version="5.5.0", lifespan=lifespan)
 app.include_router(premium_account_router)
 app.include_router(api_router)
+app.include_router(v55_api_router)
 app.include_router(store_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 

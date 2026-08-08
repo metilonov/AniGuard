@@ -10,6 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from app.config import BASE_DIR, get_settings
 from app.models import Base
+# Import V5.5 feature models before Base.metadata.create_all().
+import app.moderation_v2.models  # noqa: F401
+import app.naruto_game.v55_models  # noqa: F401
 
 
 settings = get_settings()

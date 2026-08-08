@@ -42,6 +42,22 @@ class Settings(BaseSettings):
     sentry_environment: str = Field(default="production", alias="SENTRY_ENVIRONMENT")
     sentry_traces_sample_rate: float = Field(default=0.05, alias="SENTRY_TRACES_SAMPLE_RATE")
 
+    # AniGuard V5.5 moderation/runtime tuning
+    moderation_v2_enabled: bool = Field(default=True, alias="MODERATION_V2_ENABLED")
+    moderation_worker_count: int = Field(default=1, alias="MODERATION_WORKER_COUNT")
+    moderation_worker_queue_size: int = Field(default=32, alias="MODERATION_WORKER_QUEUE_SIZE")
+    moderation_worker_timeout_seconds: float = Field(default=25.0, alias="MODERATION_WORKER_TIMEOUT_SECONDS")
+    risk_warn_threshold: float = Field(default=35.0, alias="RISK_WARN_THRESHOLD")
+    risk_delete_threshold: float = Field(default=55.0, alias="RISK_DELETE_THRESHOLD")
+    risk_mute_threshold: float = Field(default=75.0, alias="RISK_MUTE_THRESHOLD")
+    risk_quarantine_threshold: float = Field(default=90.0, alias="RISK_QUARANTINE_THRESHOLD")
+    risk_mute_seconds: int = Field(default=1800, alias="RISK_MUTE_SECONDS")
+    risk_quarantine_seconds: int = Field(default=3600, alias="RISK_QUARANTINE_SECONDS")
+    anti_raid_v2_enabled: bool = Field(default=True, alias="ANTI_RAID_V2_ENABLED")
+    anti_raid_v2_lock_threshold: float = Field(default=75.0, alias="ANTI_RAID_V2_LOCK_THRESHOLD")
+    anti_raid_v2_lock_seconds: int = Field(default=300, alias="ANTI_RAID_V2_LOCK_SECONDS")
+    alembic_auto_migrate: bool = Field(default=True, alias="ALEMBIC_AUTO_MIGRATE")
+
     # BotHost limits. Runtime usage is collected from this container's cgroup
     # and served to the browser through AniGuard's own domain/API.
     bothost_ram_limit_mb: int = Field(default=2048, alias="BOTHOST_RAM_LIMIT_MB")

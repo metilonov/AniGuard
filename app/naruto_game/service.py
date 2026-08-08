@@ -7,7 +7,6 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.integrations.game_systems import rating_service
 
 from .content import (
     ACHIEVEMENTS,
@@ -33,6 +32,9 @@ from .content import (
     WORLD_EVENTS,
     WORLD_RAIDS,
 )
+from .v55.pvp import pvp_service_v2
+from .v55.economy import economy_service_v2
+
 from .engine import (
     apply_player_action,
     arena_league,
@@ -1055,16 +1057,22 @@ async def clan_donate(session: AsyncSession, user_id: int, amount: int) -> str:
 
 async def arena_match(session: AsyncSession, user_id: int) -> str:
     profile = await require_profile(session, user_id)
-    candidates = (await session.scalars(select(NinjaProfile).where(NinjaProfile.user_id != user_id, NinjaProfile.level.between(max(1, profile.level - 12), min(100, profile.level + 12))).order_by(func.abs(NinjaProfile.arena_rating - profile.arena_rating)).limit(20))).all()
-    if not candidates:
+    matches = await pvp_service_v2.matchmaking(session, profile, limit=6)
+    if not matches:
         # NPC fallback avoids dead arena on a new server.
         opponent_name = "Тренировочный шиноби"
         opponent_power = int(player_power(profile) * random.uniform(0.82, 1.08))
         opponent = None
     else:
-        opponent = random.choice(candidates[: min(6, len(candidates))])
-        opponent_name = opponent.name
-        opponent_power = player_power(opponent)
+        # PvP 2.0 picks the closest rating + combat-power candidate, not a random level peer.
+        selected = matches[0]
+        opponent = await session.get(NinjaProfile, selected.user_id)
+        if opponent is None:
+            opponent_name = "Тренировочный шиноби"
+            opponent_power = int(player_power(profile) * random.uniform(0.82, 1.08))
+        else:
+            opponent_name = opponent.name
+            opponent_power = player_power(opponent)
     own_power = player_power(profile)
     win_chance = min(0.88, max(0.18, 0.50 + (own_power - opponent_power) / max(500.0, opponent_power * 2.8)))
     won = random.random() < win_chance
@@ -1072,11 +1080,9 @@ async def arena_match(session: AsyncSession, user_id: int) -> str:
     if won:
         profile.pvp_wins += 1
         if opponent:
-            change = rating_service.duel(profile.arena_rating, opponent.arena_rating)
             before = profile.arena_rating
-            profile.arena_rating = max(700, int(round(change.winner_after)))
+            await pvp_service_v2.record_result(session, winner=profile, loser=opponent, mode="1v1")
             opponent.pvp_losses += 1
-            opponent.arena_rating = max(700, int(round(change.loser_after)))
             delta = max(1, profile.arena_rating - before)
         else:
             profile.arena_rating += delta
@@ -1086,11 +1092,9 @@ async def arena_match(session: AsyncSession, user_id: int) -> str:
         return f"🏆 Победа над <b>{opponent_name}</b>! Рейтинг +{delta}, жетоны +12, рё +500.\nЛига: {arena_league(profile.arena_rating)}"
     profile.pvp_losses += 1
     if opponent:
-        change = rating_service.duel(opponent.arena_rating, profile.arena_rating)
         before = profile.arena_rating
         opponent.pvp_wins += 1
-        opponent.arena_rating = max(700, int(round(change.winner_after)))
-        profile.arena_rating = max(700, int(round(change.loser_after)))
+        await pvp_service_v2.record_result(session, winner=opponent, loser=profile, mode="1v1")
         loss = max(1, before - profile.arena_rating)
     else:
         loss = max(8, delta // 2)
@@ -1203,6 +1207,10 @@ async def market_list(session: AsyncSession, user_id: int, item_key: str, quanti
     lot = NinjaAuction(seller_id=user_id, item_key=item_key, quantity=quantity, price=price)
     session.add(lot)
     await session.flush()
+    try:
+        await economy_service_v2.record_trade(session, item_key, profile.village, quantity=quantity, buy=False)
+    except Exception:
+        pass
     return f"🏷 Лот #{lot.id}: {item['name']} ×{quantity} за {price} рё. Комиссия {fee}."
 
 
@@ -1236,6 +1244,10 @@ async def market_buy(session: AsyncSession, user_id: int, lot_id: int) -> str:
     lot.active = False
     lot.buyer_id = user_id
     lot.sold_at = utcnow()
+    try:
+        await economy_service_v2.record_trade(session, lot.item_key, buyer.village, quantity=lot.quantity, buy=True)
+    except Exception:
+        pass
     return f"✅ Куплено {ITEMS.get(lot.item_key, {'name': lot.item_key})['name']} ×{lot.quantity}. Комиссия рынка: {commission} рё."
 
 

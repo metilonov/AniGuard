@@ -210,7 +210,7 @@ async def government_text(session: AsyncSession, user_id: int) -> str:
         info = PROJECTS.get(gov.project_key, {"name": gov.project_key})
         project = f"{info['name']} · {gov.project_progress:,}/{gov.project_target:,}"
     return "\n".join([
-        f"🏯 <b>{village_name} · правительство MMO V3</b>",
+        f"🏯 <b>{village_name} · правительство мира шиноби</b>",
         f"👑 Каге: {kage_name}",
         f"🏛 Совет: {council}",
         f"🤝 Доверие: {gov.trust}/100",
@@ -557,7 +557,7 @@ async def criminal_org_create(session: AsyncSession, user_id: int, name: str) ->
     session.add(NinjaCriminalMember(org_id=org.id, user_id=user_id, role="leader", contribution=0))
     await _log(session, "v3_criminal_org_created", user_id, {"org_id": org.id, "name": name})
     await _chronicle(session, "underworld", "Новая тень", f"В мире появилась новая скрытая организация: {name}.", actor_user_id=user_id)
-    return f"🌑 <b>{name}</b> создана. ID: {org.id}. Максимум участников: 12."
+    return f"🌑 <b>{name}</b> создана. Идентификатор: {org.id}. Максимум участников: 12."
 
 
 async def criminal_org_text(session: AsyncSession, user_id: int) -> str:
@@ -770,7 +770,7 @@ async def bijuu_text(session: AsyncSession, user_id: int) -> str:
     await require_profile(session, user_id)
     await ensure_bijuu(session)
     rows = (await session.scalars(select(NinjaBijuuState).order_by(NinjaBijuuState.max_hp))).all()
-    lines = ["🐾 <b>Биджу мира · MMO V3</b>"]
+    lines = ["🐾 <b>Биджу мира шиноби</b>"]
     for row in rows:
         if row.status == "sealed":
             status = f"🔒 джинчурики {row.host_user_id}"
@@ -803,7 +803,7 @@ async def bijuu_hunt(session: AsyncSession, user_id: int, key: str) -> str:
     row.contributors = contributors
     p.village_points += max(1, damage // 2500)
     if row.hp > 0:
-        return f"🐾 Вы атаковали {row.name}: −{damage:,} HP. Осталось {row.hp:,}/{row.max_hp:,}."
+        return f"🐾 Вы атаковали {row.name}: −{damage:,} здоровья. Осталось {row.hp:,}/{row.max_hp:,}."
     row.status = "awaiting_seal"
     row.hp = 0
     row.candidate_user_id = None
@@ -915,7 +915,7 @@ async def world_pulse_text(session: AsyncSession, user_id: int) -> str:
     treasury = sum(int(g.treasury) for g in governments)
     kages = sum(1 for g in governments if g.kage_user_id)
     return "\n".join([
-        "🌍 <b>MMO V3 · Пульс мира</b>",
+        "🌍 <b>Пульс мира шиноби</b>",
         f"👑 Действующих Каге: {kages}/{len(governments)}",
         f"💰 Казна пяти деревень: {treasury:,} рё",
         f"🌑 Преступных организаций: {criminal_count}",
@@ -930,7 +930,7 @@ async def world_pulse_text(session: AsyncSession, user_id: int) -> str:
 async def world_chronicle_text(session: AsyncSession, limit: int = 15) -> str:
     rows = (await session.scalars(select(NinjaWorldChronicle).order_by(NinjaWorldChronicle.id.desc()).limit(max(1, min(limit, 30))))).all()
     if not rows:
-        return "📚 Мировая летопись MMO V3 пока пуста."
+        return "📚 Мировая летопись мира шиноби пока пуста."
     lines = ["📚 <b>Мировая летопись</b>"]
     for row in rows:
         lines.append(f"• {row.title} — {row.text}")

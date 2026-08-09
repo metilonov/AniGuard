@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any
@@ -709,6 +710,10 @@ async def restore_backup_snapshot(
     if row is None or row.chat_id is None:
         raise ValueError("Резервная копия не найдена")
     payload = row.payload or {}
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")
+    expected_checksum = hashlib.sha256(encoded).hexdigest()
+    if not row.checksum or not hmac.compare_digest(str(row.checksum), expected_checksum):
+        raise ValueError("Резервная копия повреждена или была изменена")
     chat = await session.get(Chat, row.chat_id)
     if chat is None:
         raise ValueError("Беседа не найдена")

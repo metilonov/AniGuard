@@ -140,7 +140,7 @@ async def village_handler(message: Message, command: CommandObject) -> None:
             "/village tax 0..5\n"
             "/village diplomacy kiri alliance|war|neutral\n"
             "/village war\n"
-            "/village create Название — своя скрытая деревня для развитого клана"
+            "Создание собственной скрытой деревни доступно развитому клану через раздел деревни"
         )
 
 
@@ -198,7 +198,7 @@ async def trade_handler(message: Message, command: CommandObject) -> None:
         "Создать:\n<code>/trade create USER_ID give_item qty give_ryo take_item qty take_ryo</code>\n"
         "Вместо предмета используйте <code>-</code>.\n"
         "Пример: <code>/trade create 123 kunai 5 0 chakra_crystal 1 500</code>\n"
-        "Принять: <code>/trade accept ID</code> · отменить: <code>/trade cancel ID</code>"
+        "Примите или отмените сделку кнопками в разделе торговли."
     )
 
 
@@ -226,7 +226,7 @@ async def caravan_handler(message: Message, command: CommandObject) -> None:
         insured = len(parts) >= 5 and parts[4].lower() in {"1", "yes", "да", "insured"}
         await _run(message, lambda s: caravan_create(s, uid, parts[1].lower(), parts[2].lower(), int(parts[3]), insured))
     else:
-        await message.answer("🚚 /caravan send kiri herb 10 yes · /caravan claim ID")
+        await message.answer("🚚 Отправляйте и принимайте караваны через раздел живой экономики.")
 
 
 @router.message(Command("cardteam"))

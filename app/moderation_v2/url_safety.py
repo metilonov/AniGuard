@@ -114,22 +114,80 @@ class URLSafetyService:
     async def _resolve_redirect_chain(self, raw_url: str, *, max_hops: int = 3) -> list[str]:
         value = raw_url if "://" in raw_url else "https://" + raw_url
         parsed = urlsplit(value)
-        host = parsed.hostname or ""
-        if host not in SHORTENERS or not await self._host_is_public(host):
+        host = (parsed.hostname or "").casefold().strip(".")
+        if (
+            parsed.scheme not in {"http", "https"}
+            or parsed.username
+            or parsed.password
+            or parsed.port not in {None, 80, 443}
+            or host not in SHORTENERS
+            or not await self._host_is_public(host)
+        ):
             return []
         try:
             import aiohttp
         except Exception:
             return []
+
+        class PublicOnlyResolver(aiohttp.abc.AbstractResolver):
+            async def resolve(self, host: str, port: int = 0, family: int = socket.AF_UNSPEC):
+                infos = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        socket.getaddrinfo,
+                        host,
+                        port,
+                        family=family,
+                        type=socket.SOCK_STREAM,
+                    ),
+                    timeout=1.5,
+                )
+                result = []
+                for fam, socktype, proto, _canon, sockaddr in infos:
+                    address = ipaddress.ip_address(sockaddr[0])
+                    if not address.is_global:
+                        raise OSError("AniGuard заблокировал приватный адрес")
+                    result.append(
+                        {
+                            "hostname": host,
+                            "host": str(address),
+                            "port": port,
+                            "family": fam,
+                            "proto": proto,
+                            "flags": socket.AI_NUMERICHOST,
+                        }
+                    )
+                if not result:
+                    raise OSError("DNS не вернул публичный адрес")
+                return result
+
+            async def close(self) -> None:
+                return None
+
         chain = [value]
         timeout = aiohttp.ClientTimeout(total=3.0, connect=1.5, sock_read=1.5)
-        headers = {"User-Agent": "AniGuard-LinkSafety/5.5"}
+        headers = {"User-Agent": "AniGuard-LinkSafety/6.0.1"}
+        connector = aiohttp.TCPConnector(
+            resolver=PublicOnlyResolver(),
+            use_dns_cache=False,
+            limit=4,
+        )
         try:
-            async with aiohttp.ClientSession(timeout=timeout, headers=headers) as client:
+            async with aiohttp.ClientSession(
+                timeout=timeout,
+                headers=headers,
+                connector=connector,
+            ) as client:
                 current = value
                 for _ in range(max(1, min(max_hops, 5))):
-                    parsed = urlsplit(current)
-                    if not await self._host_is_public(parsed.hostname or ""):
+                    current_parsed = urlsplit(current)
+                    current_host = (current_parsed.hostname or "").casefold().strip(".")
+                    if (
+                        current_parsed.scheme not in {"http", "https"}
+                        or current_parsed.username
+                        or current_parsed.password
+                        or current_parsed.port not in {None, 80, 443}
+                        or not await self._host_is_public(current_host)
+                    ):
                         break
                     async with client.get(current, allow_redirects=False) as response:
                         if response.status not in {301, 302, 303, 307, 308}:
@@ -138,8 +196,15 @@ class URLSafetyService:
                         if not location:
                             break
                         target = urljoin(current, location)
-                        target_host = urlsplit(target).hostname or ""
-                        if not await self._host_is_public(target_host):
+                        target_parsed = urlsplit(target)
+                        target_host = (target_parsed.hostname or "").casefold().strip(".")
+                        if (
+                            target_parsed.scheme not in {"http", "https"}
+                            or target_parsed.username
+                            or target_parsed.password
+                            or target_parsed.port not in {None, 80, 443}
+                            or not await self._host_is_public(target_host)
+                        ):
                             break
                         chain.append(target)
                         current = target

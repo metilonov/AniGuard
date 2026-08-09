@@ -111,7 +111,7 @@ async def ideology_handler(message: Message, command: CommandObject) -> None:
 async def tax_handler(message: Message, command: CommandObject) -> None:
     raw = (command.args or "").strip()
     if not raw.isdigit():
-        await message.answer("💰 /tax 0..5 — налог деревни, доступен Каге")
+        await message.answer("💰 Налог деревни от 0 до 5 процентов настраивается Каге в разделе правительства.")
         return
     await _run(message, lambda s: tax_set(s, message.from_user.id, int(raw)))
 
@@ -144,7 +144,7 @@ async def project_handler(message: Message, command: CommandObject) -> None:
             "🏗 /project status\n"
             "/project start hospital|walls|academy|market|intel|lab\n"
             "/project contribute 25000\n"
-            "/project treasury 50000"
+            "Выберите проект деревни и сумму из казны через раздел правительства."
         )
 
 
@@ -211,7 +211,7 @@ async def bijuu_handler(message: Message, command: CommandObject) -> None:
             f"/bijuu hunt {keys}\n"
             "/bijuu nominate KEY USER_ID\n"
             "/bijuu approve KEY\n"
-            "/bijuu release KEY"
+            "Освобождение биджу доступно через раздел управления хвостатыми зверями."
         )
 
 

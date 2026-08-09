@@ -104,7 +104,7 @@ async def worldwar_handler(message: Message, command: CommandObject) -> None:
     if len(parts) >= 2 and parts[0].lower() in {"declare", "объявить"}:
         await _run(message, lambda s: village_war_declare(s, uid, parts[1].lower()))
     else:
-        await message.answer("⚔️ /worldwar declare kiri — объявить войну от лица Каге.")
+        await message.answer("⚔️ Объявление войны доступно Каге через раздел «Война и разведка».")
 
 
 @router.message(Command("mobilize"))
@@ -138,7 +138,7 @@ async def peace_handler(message: Message, command: CommandObject) -> None:
         amount = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 0
         await _run(message, lambda s: war_peace_offer(s, uid, amount))
     else:
-        await message.answer("🕊 /peace offer [компенсация] · /peace accept")
+        await message.answer("🕊 Мирные предложения и принятие условий доступны в разделе переговоров Каге.")
 
 
 @router.message(Command("npc"))
@@ -146,7 +146,7 @@ async def npc_handler(message: Message, command: CommandObject) -> None:
     parts = (command.args or "").split()
     uid = message.from_user.id
     if not parts:
-        await message.answer("👥 NPC: " + ", ".join(NPCS.keys()) + "\n/npc kakashi · /npc kakashi talk|train|help|lie|challenge")
+        await message.answer("👥 Персонажи мира: " + ", ".join(NPCS.keys()) + "\nВыберите персонажа через меню отношений и живого мира.")
         return
     key = parts[0].lower()
     if len(parts) == 1:

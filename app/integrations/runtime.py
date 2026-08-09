@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import secrets
 import time
 from pathlib import Path
 from typing import Any, Awaitable, Callable
@@ -10,6 +11,33 @@ from app.config import get_settings
 from app.integrations.retry import retry_async
 
 logger = logging.getLogger(__name__)
+
+
+def _scrub_sentry_event(event: dict[str, Any], hint: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Не отправляет Telegram initData, DEV-секреты, cookie и подписанные URL в Sentry."""
+    request = event.get("request")
+    if isinstance(request, dict):
+        request["query_string"] = "[скрыто]"
+        headers = request.get("headers")
+        if isinstance(headers, dict):
+            sensitive = {
+                "authorization",
+                "cookie",
+                "set-cookie",
+                "x-telegram-init-data",
+                "x-dev-access-token",
+                "x-dev-user-id",
+            }
+            for key in list(headers):
+                if str(key).casefold() in sensitive:
+                    headers[key] = "[скрыто]"
+        request.pop("data", None)
+    user = event.get("user")
+    if isinstance(user, dict):
+        user.pop("ip_address", None)
+        user.pop("email", None)
+    return event
+
 settings = get_settings()
 
 
@@ -19,7 +47,8 @@ class IntegrationRuntime:
         self.scheduler: Any = None
         self.started = False
         self._memory_cache: dict[str, tuple[float, str]] = {}
-        self._memory_locks: dict[str, float] = {}
+        self._memory_locks: dict[str, tuple[float, str]] = {}
+        self._held_lock_tokens: dict[tuple[int, str], str] = {}
         self._memory_queues: dict[str, list[str]] = {}
 
     def init_sentry(self) -> None:
@@ -32,6 +61,7 @@ class IntegrationRuntime:
                 environment=settings.sentry_environment,
                 traces_sample_rate=max(0.0, min(1.0, settings.sentry_traces_sample_rate)),
                 send_default_pii=False,
+                before_send=_scrub_sentry_event,
             )
         except Exception as exc:
             logger.warning("Sentry init failed: %s", exc)
@@ -229,29 +259,60 @@ class IntegrationRuntime:
                 pass
         return len(self._memory_queues.get(redis_key, []))
 
+    @staticmethod
+    def _task_identity() -> int:
+        task = asyncio.current_task()
+        return id(task) if task is not None else 0
+
     async def acquire_lock(self, key: str, *, ttl: int = 30) -> bool:
         ttl = max(1, int(ttl))
         redis_key = f"lock:{key}"
+        token = secrets.token_urlsafe(24)
+        holder_key = (self._task_identity(), redis_key)
+
         if self.redis is not None:
             try:
-                return bool(await self.redis.set(redis_key, "1", ex=ttl, nx=True))
+                acquired = bool(await self.redis.set(redis_key, token, ex=ttl, nx=True))
+                if acquired:
+                    self._held_lock_tokens[holder_key] = token
+                return acquired
             except Exception:
                 pass
+
         now = time.monotonic()
-        until = self._memory_locks.get(redis_key, 0.0)
-        if until > now:
-            return False
-        self._memory_locks[redis_key] = now + ttl
+        current = self._memory_locks.get(redis_key)
+        if current is not None:
+            until, _current_token = current
+            if until > now:
+                return False
+        self._memory_locks[redis_key] = (now + ttl, token)
+        self._held_lock_tokens[holder_key] = token
         return True
 
     async def release_lock(self, key: str) -> None:
         redis_key = f"lock:{key}"
+        holder_key = (self._task_identity(), redis_key)
+        token = self._held_lock_tokens.pop(holder_key, None)
+        if not token:
+            # Никогда не снимаем блокировку, которой текущая задача не владеет.
+            return
+
         if self.redis is not None:
             try:
-                await self.redis.delete(redis_key)
+                script = """
+                if redis.call('get', KEYS[1]) == ARGV[1] then
+                    return redis.call('del', KEYS[1])
+                end
+                return 0
+                """
+                await self.redis.eval(script, 1, redis_key, token)
             except Exception:
                 pass
-        self._memory_locks.pop(redis_key, None)
+
+        current = self._memory_locks.get(redis_key)
+        if current is not None and current[1] == token:
+            self._memory_locks.pop(redis_key, None)
+
 
     async def health(self) -> dict[str, Any]:
         redis_ok = False

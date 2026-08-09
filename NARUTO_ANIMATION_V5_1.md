@@ -1,4 +1,4 @@
-# AniGuard Naruto MMO V5.1 — Animation Polish
+# AniGuard мир шиноби V5.1 — Animation Polish
 
 ## Что изменено
 

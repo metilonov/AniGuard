@@ -4,9 +4,11 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql+asyncpg://aniguard:change_me@postgres:5432/aniguard
+      DATABASE_URL: ${DATABASE_URL_DOCKER:?Укажите DATABASE_URL_DOCKER в .env}
     ports:
       - "3000:3000"
+    security_opt:
+      - no-new-privileges:true
     volumes:
       - ./data:/app/data
     depends_on:
@@ -19,7 +21,7 @@ services:
     environment:
       POSTGRES_DB: aniguard
       POSTGRES_USER: aniguard
-      POSTGRES_PASSWORD: change_me
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Укажите POSTGRES_PASSWORD в .env}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U aniguard"]
       interval: 5s

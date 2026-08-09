@@ -1,6 +1,6 @@
-# AniGuard Naruto MMO V4 — Global UX & Expansion Patch
+# AniGuard мир шиноби V4 — Global UX & Expansion Patch
 
-MMO V4 rebuilds the Telegram RPG navigation without deleting or replacing AniGuard's admin panel, Mini App, moderation, Premium, store or existing MMO systems.
+MMO V4 rebuilds the Telegram RPG navigation without deleting or replacing AniGuard's admin panel, мини-приложение, moderation, Премиум, store or existing MMO systems.
 
 ## Main fix
 

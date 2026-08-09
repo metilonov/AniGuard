@@ -34,6 +34,7 @@ from .content import (
 )
 from .v55.pvp import pvp_service_v2
 from .v55.economy import economy_service_v2
+from .v6.localization import rarity as ru_rarity
 
 from .engine import (
     apply_player_action,
@@ -268,17 +269,17 @@ def profile_text(profile: NinjaProfile) -> str:
         f"{village} · 🧬 {bloodline}\n"
         f"{element_line}\n"
         f"🧬 Кеккей Генкай: {kekkei} · 👁 Додзюцу: {dojutsu}\n\n"
-        f"❤️ HP: <b>{profile.hp}/{profile.max_hp}</b>\n"
+        f"❤️ Здоровье: <b>{profile.hp}/{profile.max_hp}</b>\n"
         f"🔵 Чакра: <b>{profile.chakra}/{profile.max_chakra}</b>\n"
         f"⚔️ Ниндзюцу: {profile.ninjutsu} · 🥋 Тайдзюцу: {profile.taijutsu}\n"
         f"👁 Гендзюцу: {profile.genjutsu} · 🛡 Защита: {profile.defense}\n"
         f"💨 Скорость: {profile.speed} · 🎯 Точность: {profile.accuracy}\n"
         f"🧠 Контроль чакры: {profile.chakra_control}\n\n"
-        f"⭐ XP: {profile.xp}/{xp_required(profile.level)}\n"
+        f"⭐ Опыт: {profile.xp}/{xp_required(profile.level)}\n"
         f"⚡ Энергия: {profile.energy}/100\n"
         f"🪙 Рё: <b>{profile.ryo}</b> · 💎 {profile.chakra_crystals}\n"
         f"🏆 Арена: {arena_league(profile.arena_rating)} ({profile.arena_rating})\n"
-        f"📜 Миссий: {profile.missions_completed} · ⚔️ PvP: {profile.pvp_wins}/{profile.pvp_losses}\n"
+        f"📜 Миссий: {profile.missions_completed} · ⚔️ Бои игроков: {profile.pvp_wins}/{profile.pvp_losses}\n"
         f"📕 Репутация: {profile.reputation} · {'🌑 Нукенин' if profile.nukenin else '🏯 Верен деревне'}\n"
         f"🐾 Биджу: {biju_name}\n"
         f"🏷 Титул: {title}"
@@ -498,7 +499,7 @@ async def train(session: AsyncSession, user_id: int, stat: str) -> str:
     xp = 70 + profile.level * 6
     profile.xp += xp
     ups = level_up_stats(profile)
-    return f"{label}: +{gain} к характеристике, +{xp} XP." + ("\n" + "\n".join(ups) if ups else "")
+    return f"{label}: +{gain} к характеристике, +{xp} опыта." + ("\n" + "\n".join(ups) if ups else "")
 
 
 async def run_mission(session: AsyncSession, user_id: int, mission_key: str | None = None) -> str:
@@ -549,7 +550,7 @@ async def run_mission(session: AsyncSession, user_id: int, mission_key: str | No
     if ups:
         extra += "\n" + "\n".join(ups)
     tax_text = f" · 🏯 налог −{mission_tax}" if mission_tax else ""
-    return f"✅ <b>{data['name']}</b> выполнена.\n🪙 +{ryo - mission_tax}{tax_text} · ⭐ +{xp} XP · 📕 +{data['rep']} репутации{extra}"
+    return f"✅ <b>{data['name']}</b> выполнена.\n🪙 +{ryo - mission_tax}{tax_text} · ⭐ +{xp} опыта · 📕 +{data['rep']} репутации{extra}"
 
 
 async def _battle_techniques(
@@ -629,7 +630,7 @@ async def battle_action(session: AsyncSession, user_id: int, action: str) -> tup
     profile = await require_profile(session, user_id)
     row = await session.get(NinjaBattle, user_id)
     if row is None:
-        raise GameError("Активного боя нет. /battle")
+        raise GameError("Активного боя нет. Начните бой через раздел «Путь боя».")
     item_row = None
     if action.startswith("item:"):
         item_key = action.removeprefix("item:")
@@ -673,7 +674,7 @@ async def battle_action(session: AsyncSession, user_id: int, action: str) -> tup
         _apply_meta_achievements(profile)
         form_note = _finish_battle_form(profile, victory=True)
         await session.delete(row)
-        text = battle_text(result.state) + f"\n\n🏆 <b>Победа!</b> +{xp} XP · +{ryo} рё" + form_note
+        text = battle_text(result.state) + f"\n\n🏆 <b>Победа!</b> +{xp} опыта · +{ryo} рё" + form_note
         if level_notes:
             text += "\n" + "\n".join(level_notes)
         return text, True
@@ -734,7 +735,7 @@ async def draw_card_result(session: AsyncSession, user_id: int) -> tuple[str, st
         _add_achievement(profile, "collector")
     text = (
         f"🎴 <b>{card.name}</b>\n"
-        f"Редкость: <b>{card.rarity}</b>\n"
+        f"Редкость: <b>{ru_rarity(card.rarity)}</b>\n"
         f"⭐ {row.stars}/6 · ❤️ {card.hp} · ⚔️ {card.attack} · 🛡 {card.defense}\n"
         + ("♻️ Дубликат превращён во фрагменты/звёзды." if duplicate else "✨ Новая карточка в коллекции.")
         + f"\nГарант: {pity}/80"
@@ -772,7 +773,7 @@ async def cards_text(session: AsyncSession, user_id: int) -> str:
     for row in rows[:30]:
         card = CARDS.get(row.card_key)
         if card:
-            lines.append(f"• [{card.rarity}] {card.name} · ⭐{row.stars} · ур.{row.level} · фрагм. {row.fragments}")
+            lines.append(f"• [{ru_rarity(card.rarity)}] {card.name} · ⭐{row.stars} · ур.{row.level} · фрагм. {row.fragments}")
     return "\n".join(lines)
 
 
@@ -837,7 +838,7 @@ async def exam(session: AsyncSession, user_id: int) -> str:
     if profile.level < req.get("level", 0): failures.append(f"уровень {req['level']}")
     if profile.missions_completed < req.get("missions", 0): failures.append(f"миссий {req['missions']}")
     if profile.reputation < req.get("reputation", -10000): failures.append(f"репутация {req['reputation']}")
-    if profile.pvp_wins < req.get("pvp_wins", 0): failures.append(f"PvP-побед {req['pvp_wins']}")
+    if profile.pvp_wins < req.get("pvp_wins", 0): failures.append(f"побед над игроками {req['pvp_wins']}")
     if failures:
         raise GameError("Для экзамена нужно: " + ", ".join(failures) + ".")
     # Tactical exam: a sufficiently prepared player still has a small fail chance.
@@ -896,7 +897,7 @@ async def explore(session: AsyncSession, user_id: int) -> str:
     if roll < 0.76:
         profile.xp += 240
         level_up_stats(profile)
-        return "🥷 Вы столкнулись с разведчиками противника и получили +240 XP."
+        return "🥷 Вы столкнулись с разведчиками противника и получили +240 опыта."
     if roll < 0.90:
         summon = random.choice(list(SUMMONS))
         summons = _copy_json(profile.summons, [])
@@ -1084,7 +1085,7 @@ async def arena_match(session: AsyncSession, user_id: int) -> str:
         opponent_power = int(player_power(profile) * random.uniform(0.82, 1.08))
         opponent = None
     else:
-        # PvP 2.0 picks the closest rating + combat-power candidate, not a random level peer.
+        # Бои игроков 2.0 picks the closest rating + combat-power candidate, not a random level peer.
         selected = matches[0]
         opponent = await session.get(NinjaProfile, selected.user_id)
         if opponent is None:

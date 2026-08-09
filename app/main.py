@@ -10,10 +10,11 @@ from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 # Этот импорт должен быть раньше app.api/app.bot: он подключает покупку
-# Premium аккаунта к существующему обработчику Telegram Stars.
+# Премиум аккаунта к существующему обработчику звёзды Telegram.
 from app.premium_account import router as premium_account_router
 from app.api import router as api_router
 from app.v55_api import router as v55_api_router
+from app.v60_api import router as v60_api_router
 from app.store import router as store_router
 from app.bot import start_polling, stop_bot
 from app.naruto_game import install_naruto_game
@@ -21,6 +22,7 @@ from app.config import get_settings
 from app.db import init_db
 from app.monitoring import resource_monitor
 from app.integrations.runtime import integration_runtime
+from app.http_security import SecurityHTTPMiddleware
 
 # Подключаем Naruto RPG/MMO V4 до init_db/start_polling.
 install_naruto_game()
@@ -61,10 +63,12 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="AniGuard", version="5.5.0", lifespan=lifespan)
+app = FastAPI(title="AniGuard", version="6.0.1", lifespan=lifespan)
+app.add_middleware(SecurityHTTPMiddleware, max_body_bytes=settings.max_request_body_bytes)
 app.include_router(premium_account_router)
 app.include_router(api_router)
 app.include_router(v55_api_router)
+app.include_router(v60_api_router)
 app.include_router(store_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -92,6 +96,15 @@ def _panel_html() -> str:
 async def mini_app() -> HTMLResponse:
     return HTMLResponse(
         content=_panel_html(),
+        headers=NO_CACHE_HEADERS,
+    )
+
+
+@app.get("/shinobi", include_in_schema=False)
+@app.get("/shinobi/", include_in_schema=False)
+async def shinobi_world_panel() -> FileResponse:
+    return FileResponse(
+        STATIC_DIR / "shinobi_world_v60.html",
         headers=NO_CACHE_HEADERS,
     )
 

@@ -19,6 +19,7 @@ from app.services import active_restrictions, refresh_membership_state
 
 from .content import BOSSES, CARDS, CRAFT_RECIPES, ITEMS, PROFESSIONS, SUMMONS, TECHNIQUES, VILLAGES
 from .models import NinjaBattle
+from .v6.localization import rarity as ru_rarity
 from .service import (
     GameError,
     active_battle_text,
@@ -424,7 +425,7 @@ def _card_collection_keyboard(rows: list[Any]) -> InlineKeyboardMarkup:
         card = CARDS.get(row.card_key)
         if not card:
             continue
-        title = f"{_rarity_icon(card.rarity)} {card.name} · Lv{row.level}"
+        title = f"{_rarity_icon(card.rarity)} {card.name} · ур. {row.level}"
         line.append(InlineKeyboardButton(text=title[:60], callback_data=f"ng:card:view:{card.key}"))
         if len(line) == 2:
             buttons.append(line)
@@ -725,7 +726,7 @@ async def battle_callback(callback: CallbackQuery) -> None:
         async with SessionFactory() as session:
             row = await session.get(NinjaBattle, uid)
             if row is None:
-                raise GameError("Активного боя нет. /battle")
+                raise GameError("Активного боя нет. Начните бой через раздел «Путь боя».")
             previous_state = copy.deepcopy(row.state)
             text, finished = await battle_action(session, uid, action)
             # battle_action mutates the same ORM row. Even if it marks the row for deletion,
@@ -755,7 +756,7 @@ async def battle_status_handler(message: Message) -> None:
         battle = await session.get(NinjaBattle, message.from_user.id)
         state = copy.deepcopy(battle.state) if battle else None
     if state is None:
-        await message.answer("Активного боя нет. Начните: <code>/battle rogue</code>")
+        await message.answer("Активного боя нет. Начните его через раздел «Путь боя».")
         return
     await _send_battle_message(
         message,
@@ -1184,7 +1185,7 @@ async def v4_action_callback(callback: CallbackQuery) -> None:
         elif domain == "arena" and action == "duel":
             text = (
                 "🤺 <b>Дуэли игроков</b>\n\n"
-                "В группе ответьте на сообщение соперника командой <code>/duel</code> или используйте существующую систему вызова. "
+                "В группе ответьте на сообщение соперника фразой <b>Наруто, дуэль</b> или используйте кнопку вызова. "
                 "Ставки проходят через безопасный эскроу."
             )
             markup = _arena_menu()
@@ -1266,7 +1267,7 @@ async def v4_action_callback(callback: CallbackQuery) -> None:
         elif domain == "social" and action == "privacy":
             text = (
                 "🔒 <b>Приватность профиля</b>\n\n"
-                "Управляйте видимостью профиля и социальными запросами через <code>/privacy</code>. "
+                "Управляйте видимостью профиля и социальными запросами через раздел приватности. "
                 "Игровая почта и разведка не раскрывают реальные личные данные Telegram."
             )
             markup = _social_menu()

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AniGuard 6.0 — Мир шиноби</title>
+<style>
+:root{color-scheme:dark;--bg:#090b10;--panel:#121721;--line:#313948;--text:#f4f1e9;--muted:#aeb7c5;--accent:#f0a23a;--good:#7ddc9a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#25170d 0,#090b10 42%);font-family:system-ui,-apple-system,sans-serif;color:var(--text)}
+main{max-width:980px;margin:auto;padding:18px 14px 46px}.hero,.panel{background:rgba(18,23,33,.94);border:1px solid var(--line);border-radius:24px;padding:18px;margin-bottom:14px}.hero h1{margin:0 0 8px;font-size:28px}.hero p,.muted{color:var(--muted)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.stat{padding:12px;background:#0c1119;border-radius:16px}.stat b{display:block;font-size:20px;margin-top:4px}.map{position:relative;min-height:420px;border-radius:22px;background:linear-gradient(145deg,#1b2a1d,#14202e 55%,#30200f);overflow:hidden;border:1px solid #384253}.village{position:absolute;border:0;border-radius:50%;width:92px;height:92px;background:#111722;color:#fff;box-shadow:0 0 0 3px rgba(240,162,58,.45),0 12px 30px #0008;font-weight:800}.village small{display:block;font-weight:500;color:#ccd2dd;margin-top:4px}.village.active{box-shadow:0 0 0 4px var(--good),0 0 35px #7ddc9a66}.konoha{left:42%;top:44%}.suna{left:12%;top:56%}.kiri{right:7%;top:58%}.kumo{right:14%;top:13%}.iwa{left:13%;top:15%}.ame{left:43%;top:18%;width:78px;height:78px}.events,.features{display:grid;gap:9px}.feature-search{width:100%;border:1px solid var(--line);background:#0c1119;color:var(--text);padding:12px 14px;border-radius:14px;margin:8px 0 12px}.feature-item{display:grid;grid-template-columns:48px 1fr auto;gap:10px;align-items:center}.feature-num{font-weight:900;color:var(--accent)}.row{padding:12px 14px;border-radius:15px;background:#0c1119;border:1px solid #242d3a}.row b{display:block;margin-bottom:4px}.chips{display:flex;flex-wrap:wrap;gap:7px}.chip{padding:7px 10px;border-radius:999px;background:#1a2230;color:#dce3ed;font-size:13px}.section-title{display:flex;justify-content:space-between;align-items:center;gap:12px}.refresh{border:0;border-radius:14px;padding:10px 14px;background:var(--accent);color:#171009;font-weight:800}@media(max-width:640px){.stats{grid-template-columns:1fr 1fr}.map{min-height:520px}.village{width:82px;height:82px}.konoha{left:39%;top:46%}.ame{left:39%;top:23%}.hero h1{font-size:23px}}
+</style>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body><main>
+<section class="hero"><h1>🍥 AniGuard 6.0 — Мир шиноби</h1><p>Живое состояние пяти великих деревень, погоды, снабжения, сенсорных сетей и событий.</p><div class="stats"><div class="stat">Эпоха<b id="epoch">Загрузка…</b></div><div class="stat">День мира<b id="day">—</b></div><div class="stat">Время суток<b id="time">—</b></div></div></section>
+<section class="panel"><div class="section-title"><div><h2>🗺 Карта скрытых деревень</h2><p class="muted">Нажмите на деревню, чтобы увидеть её состояние.</p></div><button class="refresh" id="refresh">Обновить</button></div><div class="map" id="map">
+<button class="village konoha" data-key="konoha">🍃 Коноха<small></small></button><button class="village suna" data-key="suna">🏜 Суна<small></small></button><button class="village kiri" data-key="kiri">🌊 Кири<small></small></button><button class="village kumo" data-key="kumo">⚡ Кумо<small></small></button><button class="village iwa" data-key="iwa">🪨 Ива<small></small></button><button class="village ame" data-key="ame">🌧 Амэ<small></small></button>
+</div><div class="row" id="details"><b>Выберите деревню</b><span class="muted">Здесь появятся погода, снабжение и уровень сенсорной сети.</span></div></section>
+<section class="panel"><h2>🌪 События мира</h2><div class="events" id="events"><div class="row">Крупных событий сейчас нет.</div></div></section>
+<section class="panel"><h2>⚙️ Системы версии 6.0</h2><div class="chips" id="groups"></div><p class="muted" id="feature-total"></p><input class="feature-search" id="feature-search" placeholder="Поиск среди 110 механик"><div class="features" id="feature-list"></div></section>
+</main><script>
+const names={konoha:'Коноха',suna:'Сунагакуре',kiri:'Киригакуре',kumo:'Кумогакуре',iwa:'Ивагакуре',ame:'Амегакуре'};let world={};
+function esc(v){return String(v??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]))}
+function showVillage(key){document.querySelectorAll('.village').forEach(x=>x.classList.toggle('active',x.dataset.key===key));const weather=(world['погода']||{})[key]||'неизвестно';const supply=(world['снабжение']||{})[key];const sensor=(world['сенсорные_сети']||{})[key];document.querySelector('#details').innerHTML=`<b>${esc(names[key]||key)}</b><span>Погода: ${esc(weather)} · Снабжение: ${supply??'—'}% · Сенсорная сеть: ${sensor??'—'}</span>`}
+async function apiJson(path){
+  const headers={};
+  const initData=window.Telegram?.WebApp?.initData||'';
+  if(initData) headers['X-Telegram-Init-Data']=initData;
+  else {
+    const devUserId=new URLSearchParams(location.search).get('dev_user_id')||'';
+    let devToken=sessionStorage.getItem('aniguard_dev_access_token')||'';
+    if(devUserId && !devToken){devToken=window.prompt('Введите DEV_ACCESS_TOKEN для локальной отладки:')||'';if(devToken)sessionStorage.setItem('aniguard_dev_access_token',devToken)}
+    if(devUserId&&devToken){headers['X-Dev-User-Id']=devUserId;headers['X-Dev-Access-Token']=devToken}
+  }
+  const response=await fetch(path,{headers,credentials:'same-origin'});
+  if(!response.ok) throw new Error('Ошибка '+response.status);
+  return response.json();
+}
+async function load(){try{const [w,f]=await Promise.all([apiJson('/api/v6/world'),apiJson('/api/v6/features')]);world=w;document.querySelector('#epoch').textContent=w['эпоха']||'—';document.querySelector('#day').textContent=w['день']??'—';document.querySelector('#time').textContent=w['время_суток']||'—';document.querySelectorAll('.village').forEach(x=>{const k=x.dataset.key;x.querySelector('small').textContent=(w['погода']||{})[k]||'—'});const events=w['события']||[];document.querySelector('#events').innerHTML=events.length?events.slice(-8).reverse().map(e=>`<div class="row"><b>${esc(e['название']||'Событие')}</b><span>${esc(e['описание']||'')}</span></div>`).join(''):'<div class="row">Крупных событий сейчас нет.</div>';const groups=f['разделы']||{};document.querySelector('#groups').innerHTML=Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<span class="chip">${esc(k)}: ${v}</span>`).join('');document.querySelector('#feature-total').textContent=`Всего связанных механик и систем: ${f['всего']||0}`;window.featureRows=f['возможности']||[];renderFeatures();showVillage('konoha')}catch(e){document.querySelector('#details').innerHTML='<b>Не удалось получить состояние мира.</b><span class="muted">Проверьте соединение и состояние сервера AniGuard.</span>'}}
+function renderFeatures(){const q=(document.querySelector('#feature-search')?.value||'').trim().toLowerCase();const rows=(window.featureRows||[]).filter(x=>!q||String(x['название']||'').toLowerCase().includes(q)||String(x['раздел']||'').toLowerCase().includes(q));document.querySelector('#feature-list').innerHTML=rows.map(x=>`<div class="row feature-item"><span class="feature-num">№${esc(x['номер'])}</span><div><b>${esc(x['название'])}</b><span class="muted">Раздел: ${esc(x['раздел'])}</span></div><span>✅</span></div>`).join('')||'<div class="row">Ничего не найдено.</div>'}document.querySelectorAll('.village').forEach(x=>x.addEventListener('click',()=>showVillage(x.dataset.key)));document.querySelector('#refresh').addEventListener('click',load);document.querySelector('#feature-search').addEventListener('input',renderFeatures);load();
+</script></body></html>

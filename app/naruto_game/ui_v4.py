@@ -20,7 +20,7 @@ def main_menu() -> InlineKeyboardMarkup:
         [("🥷 Шиноби", "ng:hub:shinobi"), ("⚔️ Активности", "ng:hub:activities")],
         [("🌍 Мир", "ng:hub:world"), ("👥 Сообщество", "ng:hub:social")],
         [("💰 Экономика", "ng:hub:economy"), ("🌀 Развитие", "ng:hub:growth")],
-        [("🌐 MMO V4", "ng:menu:mmo4")],
+        [("🍥 Мир шиноби 6.0", "ng6:home")],
     ])
 
 
@@ -44,7 +44,7 @@ def hub_menu(name: str) -> InlineKeyboardMarkup:
         ],
         "social": [
             [("👥 Клан", "ng:menu:clan"), ("🤝 Друзья", "ng:menu:social")],
-            [("🌍 MMO-рейтинг", "ng:menu:mmo"), ("🎓 Наставничество", "ng4:social:mentor")],
+            [("🌍 Рейтинг мира", "ng:menu:mmo"), ("🎓 Наставничество", "ng4:social:mentor")],
             [("📬 Почта", "ng4:social:mail"), ("🏘 Поселения", "ng4:social:settlement")],
         ],
         "economy": [
@@ -119,7 +119,7 @@ def battle_menu() -> InlineKeyboardMarkup:
 def arena_menu() -> InlineKeyboardMarkup:
     return kb([
         [("⚔️ Быстрый матч", "ng4:arena:match"), ("🔄 Статус", "ng:menu:arena")],
-        [("🌍 MMO-рейтинг", "ng:menu:mmo"), ("🤺 Дуэли", "ng4:arena:duel")],
+        [("🌍 Рейтинг мира", "ng:menu:mmo"), ("🤺 Дуэли", "ng4:arena:duel")],
         leaf_back("activities"),
     ])
 
@@ -256,7 +256,7 @@ def pulse_menu() -> InlineKeyboardMarkup:
     return kb([
         [("📡 Обновить пульс", "ng:menu:mmo3"), ("🌪 События", "ng:menu:events")],
         [("🏯 Правительство", "ng:menu:government"), ("📰 Газета", "ng:menu:newspaper")],
-        [("🌐 MMO V4", "ng:menu:mmo4")],
+        [("🍥 Мир шиноби 6.0", "ng6:home")],
         leaf_back("world"),
     ])
 

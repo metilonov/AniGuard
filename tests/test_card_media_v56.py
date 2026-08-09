@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 from app.naruto_game.card_media import card_detail_text, render_character_card
 from app.naruto_game.content import CARDS
+from app.naruto_game.v6.localization import rarity as ru_rarity
 
 
 def test_every_character_has_renderable_card() -> None:
@@ -13,7 +14,7 @@ def test_every_character_has_renderable_card() -> None:
         assert path.suffix == ".png"
         text = card_detail_text(card, row)
         assert card.name in text
-        assert card.rarity in text
+        assert ru_rarity(card.rarity) in text
         assert "Уровень" in text
         assert "Сила" in text
 

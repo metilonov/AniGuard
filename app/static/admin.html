@@ -547,7 +547,7 @@ svg{display:block}
       </div>
       <div>
         <div class="auth-title">AniGuard Admin</div>
-        <p class="auth-text">Доступ проверяется по защищённой авторизации Telegram Mini App. Панель открывается только владельцам, указанным в ADMIN_IDS.</p>
+        <p class="auth-text">Доступ проверяется по защищённой авторизации Telegram мини-приложение. Панель открывается только владельцам, указанным в ADMIN_IDS.</p>
       </div>
     </div>
 
@@ -614,7 +614,7 @@ svg{display:block}
     <button class="nav-btn active" data-page="overview"><svg viewBox="0 0 24 24"><use href="#overview"></use></svg><span>Обзор</span></button>
     <button class="nav-btn" data-page="users"><svg viewBox="0 0 24 24"><use href="#users"></use></svg><span>Юзеры</span></button>
     <button class="nav-btn" data-page="chats"><svg viewBox="0 0 24 24"><use href="#chat"></use></svg><span>Беседы</span></button>
-    <button class="nav-btn" data-page="premium"><svg viewBox="0 0 24 24"><use href="#crown"></use></svg><span>Premium</span></button>
+    <button class="nav-btn" data-page="premium"><svg viewBox="0 0 24 24"><use href="#crown"></use></svg><span>Премиум</span></button>
     <button class="nav-btn" data-page="system"><svg viewBox="0 0 24 24"><use href="#gear"></use></svg><span>Система</span></button>
   </nav>
 </section>
@@ -701,14 +701,21 @@ svg{display:block}
     return tg?.initData || '';
   }
 
-  function devUserId(){
-    return new URLSearchParams(location.search).get('dev_user_id') || '';
+  function devUserId(){ return new URLSearchParams(location.search).get('dev_user_id') || ''; }
+  function devAccessToken(){
+    if (!devUserId()) return '';
+    let token = sessionStorage.getItem('aniguard_dev_access_token') || '';
+    if (!token) {
+      token = window.prompt('Введите DEV_ACCESS_TOKEN для локальной отладки:') || '';
+      if (token) sessionStorage.setItem('aniguard_dev_access_token', token);
+    }
+    return token;
   }
 
   async function api(path, options={}){
     const headers = new Headers(options.headers || {});
     if (telegramInitData()) headers.set('X-Telegram-Init-Data', telegramInitData());
-    else if (devUserId()) headers.set('X-Dev-User-Id', devUserId());
+    else if (devUserId() && devAccessToken()) { headers.set('X-Dev-User-Id', devUserId()); headers.set('X-Dev-Access-Token', devAccessToken()); }
     if (options.body && !(options.body instanceof FormData)) headers.set('Content-Type', 'application/json');
     const response = await fetch(path, {...options, headers});
     if (!response.ok) {
@@ -875,7 +882,7 @@ svg{display:block}
   function stats(){
     return data.remoteStats || {
       users:0, premiumUsers:0, active24:0, active7:0, chats:0, premiumChats:0,
-      expiringPremium:0, revenue:0, revenueStars:0, revenueByn:0, aniCoin:0,
+      expiringПремиум:0, revenue:0, revenueStars:0, revenueByn:0, aniCoin:0,
       reports:0, appeals:0, cases:0, threats:0, securityAlerts:0,
       advertising:0, advertisingRevenueStars:0, advertisingRevenueByn:0,
       caseOpenings:0, support:0, stylesPending:0
@@ -887,7 +894,7 @@ svg{display:block}
       overview:'Главная панель управления ботом',
       users:'Управление пользователями',
       chats:'Панель управления беседами',
-      premium:'Premium, промокоды и подписки',
+      premium:'Премиум, промокоды и подписки',
       system:'Система, уведомления и безопасность'
     }[data.currentPage];
   }
@@ -926,12 +933,12 @@ svg{display:block}
     $('#overviewRoot').innerHTML = `
       <div class="metrics">
         ${metric('Пользователей', fmt(s.users || 0), 'Всего зарегистрировано', 'metric-users-total')}
-        ${metric('Premium пользователей', fmt(s.premiumUsers || 0), 'С активной подпиской', 'metric-premium-users')}
+        ${metric('Премиум пользователей', fmt(s.premiumUsers || 0), 'С активной подпиской', 'metric-premium-users')}
         ${metric('Активные 24 часа', fmt(s.active24 || 0), 'За последние сутки', 'metric-active-24')}
         ${metric('Активные 7 дней', fmt(s.active7 || 0), 'За последнюю неделю', 'metric-active-7')}
         ${metric('Беседы', fmt(s.chats || 0), 'Подключено к AniGuard', 'metric-chats')}
-        ${metric('Premium беседы', fmt(s.premiumChats || 0), 'С активной подпиской', 'metric-premium-chats')}
-        ${metric('Доход Stars', `${fmt(revenueStars)} Stars`, `${fmt(revenueStars)} Stars | ${Number(revenueByn).toFixed(2)} BYN`, 'metric-stars')}
+        ${metric('Премиум беседы', fmt(s.premiumChats || 0), 'С активной подпиской', 'metric-premium-chats')}
+        ${metric('Доход в звёздах', `${fmt(revenueStars)} звёзд`, `${fmt(revenueStars)} звёзд | ${Number(revenueByn).toFixed(2)} BYN`, 'metric-stars')}
         ${metric('Доход BYN', `${Number(revenueByn).toFixed(2)} BYN`, `Курс: 1 Star ≈ ${Number(s.starBynRate || 0).toFixed(4)} BYN`, 'metric-byn')}
         ${metric('AniCoin', fmt(s.aniCoin || 0), 'Внутренняя валюта в обороте', 'metric-anicoin', true)}
         ${metric('Жалобы', fmt(reports), 'Требуют проверки', 'metric-reports')}
@@ -939,16 +946,16 @@ svg{display:block}
         ${metric('Дела', fmt(cases), 'Открытые расследования', 'metric-cases')}
         ${metric('Угрозы', fmt(threats), 'События безопасности', 'metric-threats')}
         ${metric('Реклама', fmt(advertising), 'Заказов на модерации', 'metric-ads')}
-        ${metric('Доход с рекламы', `${fmt(adStars)} Stars | ${Number(adByn).toFixed(2)} BYN`, 'Оплаченные заказы', 'metric-ad-income')}
+        ${metric('Доход с рекламы', `${fmt(adStars)} звёзд | ${Number(adByn).toFixed(2)} BYN`, 'Оплаченные заказы', 'metric-ad-income')}
         ${metric('Кейсы', fmt(caseOpenings), 'Всего открытий', 'metric-case-openings')}
         ${metric('Поддержка', fmt(support), 'Открытых диалогов', 'metric-support')}
       </div>
 
       <div class="section-head"><h2>Быстрые действия</h2><span>Два отдельных блока в строке</span></div>
       <div class="dashboard-grid">
-        ${dashboardCard('Выдать Premium', 'Пользователю или беседе с фиксированным сроком и записью в журнале.', 'grant-premium', 'Открыть', 'action-grant-premium', 'primary')}
+        ${dashboardCard('Выдать Премиум', 'Пользователю или беседе с фиксированным сроком и записью в журнале.', 'grant-premium', 'Открыть', 'action-grant-premium', 'primary')}
         ${dashboardCard('Начислить AniCoin', 'Пополнение баланса, бонусы, подарки и компенсации пользователю.', 'coin-manager', 'Открыть', 'action-add-coin')}
-        ${dashboardCard('Рассылка', 'Сообщение пользователям, владельцам бесед или Premium-аудитории.', 'broadcast', 'Создать', 'action-broadcast')}
+        ${dashboardCard('Рассылка', 'Сообщение пользователям, владельцам бесед или Премиум-аудитории.', 'broadcast', 'Создать', 'action-broadcast')}
         ${dashboardCard('Экспорт отчёта', 'Выгрузка статистики, платежей, подписок и активности.', 'export-report', 'Экспорт', 'action-export')}
       </div>
 
@@ -956,7 +963,7 @@ svg{display:block}
       <div class="dashboard-grid">
         ${dashboardCard('Глобальный бан', 'Блокировка пользователя во всех беседах, где активен AniGuard.', 'global-ban', 'Открыть', 'action-global-ban', 'danger')}
         ${dashboardCard('Мониторинг жалоб', 'Очередь обращений, приоритет и статус обработки.', 'reports', 'Открыть', 'action-report-monitor')}
-        ${dashboardCard('Промокоды', 'Коды на Premium и AniCoin с лимитами и сроком действия.', 'promos', 'Открыть', 'action-promos')}
+        ${dashboardCard('Промокоды', 'Коды на Премиум и AniCoin с лимитами и сроком действия.', 'promos', 'Открыть', 'action-promos')}
         ${dashboardCard('Журнал безопасности', 'Подозрительные действия, входы и изменения настроек.', 'security-log', 'Открыть', 'action-security-log')}
         ${dashboardCard('Модерация стилей', 'Проверка пользовательских наборов ответов перед публикацией по коду.', 'style-moderation', 'Открыть', 'action-style-moderation', 'secondary', true, fmt(stylesPending))}
       </div>
@@ -964,22 +971,22 @@ svg{display:block}
       <div class="section-head"><h2>Магазин и поддержка</h2><span>Платежи и обращения</span></div>
       <div class="dashboard-grid">
         ${dashboardCard('Модерация рекламы', 'Проверка текста, ссылки, аудитории и стоимости до оплаты.', 'store-ads', 'Открыть', 'action-ad-moderation', 'primary', false, fmt(advertising))}
-        ${dashboardCard('Чат поддержки', 'Обращения пользователей из Mini App и ответы администратора.', 'support-inbox', 'Открыть', 'action-support-chat', 'secondary', false, fmt(support))}
-        ${dashboardCard('История кейсов', 'Открытия Premium-кейса, награды и списания AniCoin.', 'case-history', 'Открыть', 'action-case-history')}
+        ${dashboardCard('Чат поддержки', 'Обращения пользователей из мини-приложение и ответы администратора.', 'support-inbox', 'Открыть', 'action-support-chat', 'secondary', false, fmt(support))}
+        ${dashboardCard('История кейсов', 'Открытия Премиум-кейса, награды и списания AniCoin.', 'case-history', 'Открыть', 'action-case-history')}
         ${dashboardCard('Операции AniCoin', 'Покупки, списания за кейсы и ручные изменения баланса.', 'wallet-history', 'Открыть', 'action-wallet-history')}
         ${dashboardCard('Настройки рекламы', 'Аудитория и параметры расчёта рекламной стоимости.', 'advertising-settings', 'Настроить', 'action-ad-settings', 'secondary', true)}
       </div>
 
-      <div class="section-head"><h2>AniGuard V5.5</h2><span>Intelligence + Living MMO</span></div>
+      <div class="section-head"><h2>AniGuard 6.0</h2><span>Интеллектуальная модерация + живой мир шиноби</span></div>
       <div class="dashboard-grid">
-        ${dashboardCard('Центр автомодерации 2.0', 'Risk-score, память нарушителей, AntiRaid 2.0, false-positive и Moderation Sandbox.', 'v55-intelligence', 'Открыть', 'overview', 'primary')}
-        ${dashboardCard('MMO Director 2.0', 'Живые события, напряжение мира, территории, войны деревень и экономика.', 'v55-world', 'Открыть', 'overview')}
+        ${dashboardCard('Центр автомодерации 4.0', 'Уровень риска, память нарушителей, адаптивная защита от рейдов, ложные срабатывания и песочница модерации.', 'v55-intelligence', 'Открыть', 'overview', 'primary')}
+        ${dashboardCard('Директор мира шиноби 3.0', 'Живые события, напряжение мира, территории, войны деревень и экономика.', 'v55-world', 'Открыть', 'overview')}
       </div>
 
       <div class="section-head"><h2>Последние события</h2><span>${data.logs.length} записей</span></div>
       <div class="list event-list">
         ${data.logs.length ? data.logs.slice(0, 10).map(item => {
-          const username = item.username || 'без username';
+          const username = item.username || 'без имени пользователя';
           const userId = item.user_id || item.entity_id || '—';
           const event = item.event || item.text || 'Событие системы';
           return `
@@ -987,7 +994,7 @@ svg{display:block}
             <div class="event-avatar">${avatarMarkup(item.display_name || username, item.avatar_url || '')}</div>
             <div class="row-copy">
               <span class="row-title">${escapeHtml(event)}</span>
-              <span class="row-sub">${escapeHtml(username)} · ID ${escapeHtml(userId)} · ${escapeHtml(item.time || '—')}</span>
+              <span class="row-sub">${escapeHtml(username)} · номер ${escapeHtml(userId)} · ${escapeHtml(item.time || '—')}</span>
             </div>
             <div class="row-extra">${badge(item.tag)}</div>
           </div>`;
@@ -1003,7 +1010,7 @@ svg{display:block}
       <div class="metrics">
         ${metric('Все пользователи', fmt(stats().users), 'Суммарно')}
         ${metric('Активны 24 ч.', fmt(stats().active24), 'За сутки')}
-        ${metric('Premium', fmt(stats().premiumUsers), 'С подпиской')}
+        ${metric('Премиум', fmt(stats().premiumUsers), 'С подпиской')}
       </div>
 
       <div class="section-head"><h2>Пользователи</h2><span>${list.length} в демо-базе</span></div>
@@ -1013,14 +1020,14 @@ svg{display:block}
             <div class="user-head">
               ${avatarMarkup(u.name, u.avatar_url || '')}
               <div style="min-width:0">
-                <div class="user-name">${u.name}</div>
-                <span class="user-id">ID аккаунта: ${u.id}</span>
-                <span class="user-username">@${u.username} · ${u.last}</span>
+                <div class="user-name">${escapeHtml(u.name)}</div>
+                <span class="user-id">Идентификатор аккаунта: ${u.id}</span>
+                <span class="user-username">@${escapeHtml(u.username || '—')} · ${escapeHtml(u.last || '—')}</span>
               </div>
             </div>
             <div class="user-actions">
               <button class="tool-btn info" data-user-action="info" data-id="${u.id}">${icon('info')}<span>Инфо</span></button>
-              <button class="tool-btn premium" data-user-action="premium" data-id="${u.id}">${icon('diamond')}<span>Premium</span></button>
+              <button class="tool-btn premium" data-user-action="premium" data-id="${u.id}">${icon('diamond')}<span>Премиум</span></button>
               <button class="tool-btn coin" data-user-action="coins" data-id="${u.id}">${icon('coin')}<span>AniCoin</span></button>
               <button class="tool-btn ref" data-user-action="refs" data-id="${u.id}">${icon('link')}<span>Рефы</span></button>
               <button class="tool-btn block" data-user-action="block" data-id="${u.id}">${icon('ban')}<span>${u.blocked ? 'Снять' : 'Блок'}</span></button>
@@ -1037,7 +1044,7 @@ svg{display:block}
     $('#chatsRoot').innerHTML = `
       <div class="metrics">
         ${metric('Подключённых бесед', fmt(stats().chats), 'Всего')}
-        ${metric('Premium бесед', fmt(stats().premiumChats), 'Активные')}
+        ${metric('Премиум бесед', fmt(stats().premiumChats), 'Активные')}
         ${metric('Участников', fmt(data.chats.reduce((acc, c) => acc + c.members, 0)), 'В демо-базе')}
       </div>
 
@@ -1048,9 +1055,9 @@ svg{display:block}
             <div class="chat-top">
               ${avatarMarkup(c.name, c.avatar_url || '')}
               <div class="chat-meta">
-                <div class="chat-name">${c.name}</div>
-                <span class="chat-id">ID беседы: ${c.id}</span>
-                <span class="chat-link">@${c.username} · ${fmt(c.members)} участников</span>
+                <div class="chat-name">${escapeHtml(c.name)}</div>
+                <span class="chat-id">идентификатор беседы: ${c.id}</span>
+                <span class="chat-link">@${escapeHtml(c.username || '—')} · ${fmt(c.members)} участников</span>
               </div>
             </div>
             <div class="chat-actions">
@@ -1060,7 +1067,7 @@ svg{display:block}
               </button>
               <button class="action-btn premium" data-chat-action="premium" data-id="${c.id}">
                 ${icon('diamond')}
-                <span>Premium</span>
+                <span>Премиум</span>
               </button>
               <button class="action-btn control" data-chat-action="toggle" data-id="${c.id}">
                 ${icon(c.botStatus === 'Активен' ? 'pause' : 'play')}
@@ -1081,24 +1088,24 @@ svg{display:block}
     `;
   }
 
-  function renderPremium(){
+  function renderПремиум(){
     $('#premiumRoot').innerHTML = `
       <div class="metrics">
-        ${metric('Premium юзеров', fmt(stats().premiumUsers), 'Текущие')}
-        ${metric('Premium бесед', fmt(stats().premiumChats), 'С доступом')}
-        ${metric('Истекают за 7 дней', fmt(stats().expiringPremium || 0), 'Требуют внимания')}
+        ${metric('Премиум юзеров', fmt(stats().premiumUsers), 'Текущие')}
+        ${metric('Премиум бесед', fmt(stats().premiumChats), 'С доступом')}
+        ${metric('Истекают за 7 дней', fmt(stats().expiringПремиум || 0), 'Требуют внимания')}
       </div>
 
-      <div class="section-head"><h2>Управление Premium</h2><span>Подписки и выдача</span></div>
+      <div class="section-head"><h2>Управление Премиум</h2><span>Подписки и выдача</span></div>
       <div class="cards">
         <div class="card">
-          <h3>Выдача Premium</h3>
+          <h3>Выдача Премиум</h3>
           <p>Ручная выдача или продление подписки для пользователей и бесед.</p>
           <div class="card-actions"><button class="primary" data-action="grant-premium">Открыть</button></div>
         </div>
         <div class="card">
           <h3>Массовое продление</h3>
-          <p>Выберите категорию Premium и добавьте дни сразу нескольким аккаунтам.</p>
+          <p>Выберите категорию Премиум и добавьте дни сразу нескольким аккаунтам.</p>
           <div class="card-actions"><button class="secondary" data-action="bulk-premium">Настроить</button></div>
         </div>
       </div>
@@ -1123,13 +1130,13 @@ svg{display:block}
       <div class="section-head"><h2>Полезные функции</h2><span>Дополнительно</span></div>
       <div class="cards">
         <div class="card">
-          <h3>Платежи Stars</h3>
+          <h3>Платежи звёздами</h3>
           <p>Полная история покупок, возвратов и статусов оплаты.</p>
           <div class="card-actions"><button class="secondary" data-action="payments">Открыть</button></div>
         </div>
         <div class="card">
           <h3>Подарочные пакеты</h3>
-          <p>Создание пакетов для акций: Premium, AniCoin и специальные бонусы.</p>
+          <p>Создание пакетов для акций: Премиум, AniCoin и специальные бонусы.</p>
           <div class="card-actions"><button class="secondary" data-action="gift-pack">Открыть</button></div>
         </div>
       </div>
@@ -1145,7 +1152,7 @@ svg{display:block}
       [4,'Испытательный срок','Экзамен персонала, статистика и решение по роли.','ops-probations'],
       [5,'Рейтинг администрации','Действия, отмены, жалобы и оценка доверия.','ops-performance'],
       [6,'Индивидуальные права','Отдельные разрешения и лимиты для сотрудников.','ops-permissions'],
-      [7,'Антирейд','Автоматическая защита входов, CAPTCHA и карантин.','ops-antiraid'],
+      [7,'Антирейд','Автоматическая защита входов, проверка новичков и карантин.','ops-antiraid'],
       [8,'Экстренный режим','Мгновенная блокировка чата с журналом причины.','ops-emergency'],
       [9,'Доказательства','Снимки сообщений и медиа перед удалением.','ops-evidence'],
       [10,'Умные жалобы','Объединение дублей, категории и приоритеты.','reports'],
@@ -1177,7 +1184,7 @@ svg{display:block}
       <div class="list">
         ${switchRow('maintenance','Технический режим','Временно закрыть пользовательские разделы')}
         ${switchRow('registration','Регистрация новых пользователей','Разрешить новые аккаунты')}
-        ${switchRow('premiumInheritance','Наследование Premium','Premium владельца действует в его беседах')}
+        ${switchRow('premiumInheritance','Наследование Премиум','Премиум владельца действует в его беседах')}
         ${switchRow('paymentNotify','Уведомления о платежах','Сообщать о новых оплатах и возвратах')}
         ${switchRow('autoReports','Автообработка жалоб','Выставлять приоритет новым обращениям')}
         ${switchRow('backupAlerts','Напоминания о бэкапе','Уведомлять о пропуске резервной копии')}
@@ -1217,7 +1224,7 @@ svg{display:block}
     renderOverview();
     renderUsers();
     renderChats();
-    renderPremium();
+    renderПремиум();
     renderSystem();
   }
 
@@ -1236,27 +1243,27 @@ svg{display:block}
   function userProfileSheet(user){
     openSheet('Аккаунт пользователя', 'Информация, известная AniGuard', `
       <div class="profile-hero">
-        <div class="avatar">${initials(user.name)}</div>
+        <div class="avatar">${escapeHtml(initials(user.name))}</div>
         <div style="min-width:0">
-          <div class="profile-name">${user.name}</div>
-          <span class="profile-id">ID аккаунта: ${user.id}</span>
-          <span class="profile-username">@${user.username}</span>
+          <div class="profile-name">${escapeHtml(user.name)}</div>
+          <span class="profile-id">Идентификатор аккаунта: ${user.id}</span>
+          <span class="profile-username">@${escapeHtml(user.username || '—')}</span>
         </div>
       </div>
 
       <div class="facts">
-        <div class="fact"><small>Регистрация</small><b>${user.joined}</b></div>
-        <div class="fact"><small>Последняя активность</small><b>${user.last}</b></div>
-        <div class="fact"><small>Premium</small><b>${user.premium ? 'До ' + user.premiumUntil : 'Не активен'}</b></div>
+        <div class="fact"><small>Регистрация</small><b>${escapeHtml(user.joined || '—')}</b></div>
+        <div class="fact"><small>Последняя активность</small><b>${escapeHtml(user.last || '—')}</b></div>
+        <div class="fact"><small>Премиум</small><b>${user.premium ? 'До ' + escapeHtml(user.premiumUntil || '—') : 'Не активен'}</b></div>
         <div class="fact"><small>AniCoin</small><b>${fmt(user.aniCoin)}</b></div>
         <div class="fact"><small>Рефералы</small><b>${user.referrals}</b></div>
         <div class="fact"><small>Бесед</small><b>${user.chats}</b></div>
-        <div class="fact"><small>Потрачено</small><b>${fmt(user.spent)} Stars</b></div>
-        <div class="fact"><small>Статус</small><b>${user.blocked ? 'Заблокирован' : user.status}</b></div>
+        <div class="fact"><small>Потрачено</small><b>${fmt(user.spent)} звёзд</b></div>
+        <div class="fact"><small>Статус</small><b>${user.blocked ? 'Заблокирован' : escapeHtml(user.status || '—')}</b></div>
       </div>
 
       <div class="mini-list">
-        <button class="primary" data-user-sheet="premium" data-id="${user.id}">Выдать / продлить Premium</button>
+        <button class="primary" data-user-sheet="premium" data-id="${user.id}">Выдать / продлить Премиум</button>
         <button class="secondary" data-user-sheet="coins" data-id="${user.id}">Изменить AniCoin</button>
         <button class="secondary" data-user-sheet="refs" data-id="${user.id}">Открыть рефералов</button>
         <button class="${user.blocked ? 'success' : 'danger'}" data-user-sheet="block" data-id="${user.id}">${user.blocked ? 'Разблокировать' : 'Заблокировать'} пользователя</button>
@@ -1270,9 +1277,9 @@ svg{display:block}
       <div class="profile-hero">
         ${avatarMarkup(chat.name, chat.avatar_url || '')}
         <div style="min-width:0">
-          <div class="profile-name">${chat.name}</div>
-          <span class="profile-id">ID беседы: ${chat.id}</span>
-          <span class="profile-username">@${chat.username}</span>
+          <div class="profile-name">${escapeHtml(chat.name)}</div>
+          <span class="profile-id">идентификатор беседы: ${chat.id}</span>
+          <span class="profile-username">@${escapeHtml(chat.username || '—')}</span>
         </div>
       </div>
 
@@ -1280,22 +1287,22 @@ svg{display:block}
         <div class="fact"><small>Участников</small><b>${fmt(chat.members)}</b></div>
         <div class="fact"><small>Активных</small><b>${fmt(chat.activeMembers)}</b></div>
         <div class="fact"><small>Автомодерация</small><b>${chat.automod} функций</b></div>
-        <div class="fact"><small>CAPTCHA</small><b>${chat.captcha ? 'Включена' : 'Выключена'}</b></div>
+        <div class="fact"><small>проверка новичков</small><b>${chat.captcha ? 'Включена' : 'Выключена'}</b></div>
         <div class="fact"><small>Срабатываний</small><b>${fmt(chat.actions)}</b></div>
-        <div class="fact"><small>Бот</small><b>${chat.botStatus}</b></div>
+        <div class="fact"><small>Бот</small><b>${escapeHtml(chat.botStatus)}</b></div>
       </div>
 
       <div class="card" style="margin-top:14px">
         <h3>Владелец</h3>
-        <p>${owner ? `${owner.name} · @${owner.username} · ID ${owner.id}` : 'Неизвестен'}</p>
+        <p>${owner ? `${escapeHtml(owner.name)} · @${escapeHtml(owner.username || '—')} · номер ${Number(owner.id)}` : 'Неизвестен'}</p>
       </div>
       <div class="card" style="margin-top:10px">
-        <h3>Premium</h3>
-        <p>${chat.premium ? `${chat.premiumType}, действует до ${chat.premiumUntil}` : 'Premium не активен'}</p>
+        <h3>Премиум</h3>
+        <p>${chat.premium ? `${escapeHtml(chat.premiumType || '')}, действует до ${escapeHtml(chat.premiumUntil || '—')}` : 'Премиум не активен'}</p>
       </div>
 
       <div class="mini-list">
-        <button class="primary" data-chat-sheet="premium" data-id="${chat.id}">${chat.premium ? 'Продлить Premium' : 'Выдать Premium'}</button>
+        <button class="primary" data-chat-sheet="premium" data-id="${chat.id}">${chat.premium ? 'Продлить Премиум' : 'Выдать Премиум'}</button>
         <button class="secondary" data-chat-sheet="settings" data-id="${chat.id}">Открыть настройки беседы</button>
         <button class="${chat.botStatus === 'Активен' ? 'danger' : 'success'}" data-chat-sheet="toggle" data-id="${chat.id}">${chat.botStatus === 'Активен' ? 'Приостановить бота' : 'Запустить бота'}</button>
       </div>
@@ -1307,14 +1314,14 @@ svg{display:block}
       <div class="profile-hero">
         ${avatarMarkup(chat.name, chat.avatar_url || '')}
         <div style="min-width:0">
-          <div class="profile-name">${chat.name}</div>
-          <span class="profile-id">ID: ${chat.id}</span>
-          <span class="profile-username">@${chat.username}</span>
+          <div class="profile-name">${escapeHtml(chat.name)}</div>
+          <span class="profile-id">идентификатор: ${chat.id}</span>
+          <span class="profile-username">@${escapeHtml(chat.username || '—')}</span>
         </div>
       </div>
       <div class="mini-list">
         <label class="switch-row">
-          <div class="switch-copy"><b>CAPTCHA</b><span>Проверка новых участников</span></div>
+          <div class="switch-copy"><b>проверка новичков</b><span>Проверка новых участников</span></div>
           <label class="switch"><input type="checkbox" data-chat-toggle-field="captcha" data-id="${chat.id}" ${chat.captcha ? 'checked' : ''}><span></span></label>
         </label>
         <label class="switch-row">
@@ -1325,7 +1332,7 @@ svg{display:block}
           <h3>Полезные действия</h3>
           <div class="card-actions">
             <button class="secondary" data-chat-sheet="journal" data-id="${chat.id}">Журнал событий</button>
-            <button class="secondary" data-chat-sheet="premium" data-id="${chat.id}">Управление Premium</button>
+            <button class="secondary" data-chat-sheet="premium" data-id="${chat.id}">Управление Премиум</button>
           </div>
         </div>
       </div>
@@ -1335,12 +1342,12 @@ svg{display:block}
   function chatJournalSheet(chat){
     const rows = data.logs.filter(item => Number(item.entity_id || item.details?.chat_id) === Number(chat.id)).slice(0, 30);
     openSheet('Журнал беседы', 'Последние действия AniGuard в беседе', `
-      <div class="console">${rows.length ? rows.map(item => `[${item.time}] ${item.text}`).join('\n') : 'Записей для этой беседы пока нет.'}</div>
+      <div class="console">${rows.length ? rows.map(item => `[${escapeHtml(item.time || '—')}] ${escapeHtml(item.text || '')}`).join('\n') : 'Записей для этой беседы пока нет.'}</div>
     `);
   }
 
   function premiumForm(type='user', id=''){
-    openSheet('Выдать Premium', 'Пользователь или беседа', `
+    openSheet('Выдать Премиум', 'Пользователь или беседа', `
       <div class="form">
         <div class="inline">
           <div class="field">
@@ -1351,7 +1358,7 @@ svg{display:block}
             </select>
           </div>
           <div class="field">
-            <label>Telegram ID</label>
+            <label>Telegram идентификатор</label>
             <input id="premiumTargetId" value="${id}">
           </div>
         </div>
@@ -1381,7 +1388,7 @@ svg{display:block}
           <label>Комментарий</label>
           <textarea id="premiumComment" placeholder="Причина выдачи или заметка"></textarea>
         </div>
-        <button id="savePremiumBtn" class="primary">Выдать Premium</button>
+        <button id="saveПремиумBtn" class="primary">Выдать Премиум</button>
       </div>
     `);
   }
@@ -1390,7 +1397,7 @@ svg{display:block}
     openSheet('Управление AniCoin', 'Изменение баланса пользователя', `
       <div class="form">
         <div class="field">
-          <label>ID пользователя</label>
+          <label>идентификатор пользователя</label>
           <input id="coinUserId" value="${id}">
         </div>
         <div class="inline">
@@ -1419,10 +1426,10 @@ svg{display:block}
   function refsSheet(user){
     openSheet('Рефералы пользователя', 'Информация о реферальной системе', `
       <div class="profile-hero">
-        <div class="avatar">${initials(user.name)}</div>
+        <div class="avatar">${escapeHtml(initials(user.name))}</div>
         <div style="min-width:0">
-          <div class="profile-name">${user.name}</div>
-          <span class="profile-id">ID аккаунта: ${user.id}</span>
+          <div class="profile-name">${escapeHtml(user.name)}</div>
+          <span class="profile-id">Идентификатор аккаунта: ${user.id}</span>
           <span class="profile-username">@${user.username || 'без_username'}</span>
         </div>
       </div>
@@ -1441,7 +1448,7 @@ svg{display:block}
           <select id="broadcastAudience">
             <option>Все пользователи</option>
             <option>Активные за 7 дней</option>
-            <option>Premium-пользователи</option>
+            <option>Премиум-пользователи</option>
             <option>Владельцы бесед</option>
           </select>
         </div>
@@ -1473,11 +1480,11 @@ svg{display:block}
           <div class="row">
             <div class="row-icon">${icon(item.type === 'Жалоба' ? 'ban' : item.type === 'Платёж' ? 'coin' : 'pulse')}</div>
             <div class="row-copy">
-              <span class="row-title">${item.id} · ${item.type}</span>
-              <span class="row-sub">${item.text}</span>
+              <span class="row-title">${escapeHtml(item.id)} · ${escapeHtml(item.type)}</span>
+              <span class="row-sub">${escapeHtml(item.text)}</span>
             </div>
             <div class="row-extra">
-              <span class="badge ${item.status === 'Новая' ? 'danger' : item.status === 'В работе' ? 'warning' : 'success'}">${item.status}</span>
+              <span class="badge ${item.status === 'Новая' ? 'danger' : item.status === 'В работе' ? 'warning' : 'success'}">${escapeHtml(item.status)}</span>
             </div>
           </div>
         `).join('')}
@@ -1497,10 +1504,10 @@ svg{display:block}
         <div class="row">
           <div class="row-icon">${icon('coin')}</div>
           <div class="row-copy">
-            <span class="row-title">${item.item}</span>
-            <span class="row-sub">${item.id} · ${fmt(item.amount)} Stars · ${item.date}</span>
+            <span class="row-title">${escapeHtml(item.item)}</span>
+            <span class="row-sub">${escapeHtml(item.id)} · ${fmt(item.amount)} звёзд · ${escapeHtml(item.date || '—')}</span>
           </div>
-          <div class="row-extra"><span class="badge ${item.status === 'Оплачено' ? 'success' : 'warning'}">${item.status}</span></div>
+          <div class="row-extra"><span class="badge ${item.status === 'Оплачено' ? 'success' : 'warning'}">${escapeHtml(item.status)}</span></div>
         </div>
       `).join('')}
     </div>`;
@@ -1518,7 +1525,7 @@ svg{display:block}
           <label>Что выдаёт пакет</label>
           <select id="promoKind">
             <option value="coin">AniCoin</option>
-            <option value="premium">Premium</option>
+            <option value="premium">Премиум</option>
           </select>
         </div>
         <div class="inline">
@@ -1532,7 +1539,7 @@ svg{display:block}
             </select>
           </div>
           <div class="field hidden-field" id="promoDaysField">
-            <label>Срок Premium</label>
+            <label>Срок Премиум</label>
             <select id="promoDaysValue">
               <option value="7">7 дней</option>
               <option value="30" selected>30 дней</option>
@@ -1547,7 +1554,7 @@ svg{display:block}
         </div>
         <div class="card">
           <h3>Как это работает</h3>
-          <p>Код генерируется автоматически. Администратор выбирает только тип награды, срок Premium или количество AniCoin, а также лимит активаций.</p>
+          <p>Код генерируется автоматически. Администратор выбирает только тип награды, срок Премиум или количество AniCoin, а также лимит активаций.</p>
         </div>
         <button id="createPromoBtn" class="primary">Создать автоматически</button>
       </div>
@@ -1556,7 +1563,7 @@ svg{display:block}
   }
 
   function paymentsSheet(initialQuery=''){
-    openSheet('Платежи Telegram Stars', 'История операций и поиск по PAY-XXXX', `
+    openSheet('Платежи звёздами Telegram', 'История операций и поиск по PAY-XXXX', `
       <div class="form">
         <label class="search-inline">
           ${icon('search')}
@@ -1574,7 +1581,7 @@ svg{display:block}
         <div class="kpi-row" style="margin-top:12px">
           <span class="pill">${icon('download')} Пользователи</span>
           <span class="pill">${icon('download')} Беседы</span>
-          <span class="pill">${icon('download')} Premium</span>
+          <span class="pill">${icon('download')} Премиум</span>
           <span class="pill">${icon('download')} Платежи</span>
         </div>
         <div class="card-actions">
@@ -1586,7 +1593,7 @@ svg{display:block}
 
   function securitySheet(){
     openSheet('Журнал безопасности', 'Контроль входов и изменений', `
-      <div class="console">${data.logs.length ? data.logs.slice(0,100).map(item => `[${item.time}] ${item.text}`).join('\n') : 'Событий пока нет.'}</div>
+      <div class="console">${data.logs.length ? data.logs.slice(0,100).map(item => `[${escapeHtml(item.time || '—')}] ${escapeHtml(item.text || '')}`).join('\n') : 'Событий пока нет.'}</div>
     `);
   }
 
@@ -1597,10 +1604,10 @@ svg{display:block}
           <button class="row" data-ticket="${item.id}">
             <div class="row-icon">${icon('ticket')}</div>
             <div class="row-copy">
-              <span class="row-title">${item.id} · ${item.title}</span>
-              <span class="row-sub">${item.date} · ${item.status}</span>
+              <span class="row-title">${Number(item.id)} · ${escapeHtml(item.title)}</span>
+              <span class="row-sub">${escapeHtml(item.date || '—')} · ${escapeHtml(item.status || '—')}</span>
             </div>
-            <div class="row-extra"><span class="badge ${item.status === 'Решён' ? 'success' : item.status === 'В работе' ? 'warning' : 'danger'}">${item.status}</span></div>
+            <div class="row-extra"><span class="badge ${item.status === 'Решён' ? 'success' : item.status === 'В работе' ? 'warning' : 'danger'}">${escapeHtml(item.status)}</span></div>
           </button>
         `).join('')}
       </div>
@@ -1611,12 +1618,12 @@ svg{display:block}
     const user = userById(ticket.userId);
     openSheet(`Тикет ${ticket.id}`, ticket.status, `
       <div class="card">
-        <h3>${ticket.title}</h3>
-        <p>${ticket.text}</p>
+        <h3>${escapeHtml(ticket.title)}</h3>
+        <p>${escapeHtml(ticket.text)}</p>
       </div>
       <div class="card" style="margin-top:10px">
         <h3>Пользователь</h3>
-        <p>${user ? `${user.name} · @${user.username} · ID ${user.id}` : ticket.userId}</p>
+        <p>${user ? `${escapeHtml(user.name)} · @${escapeHtml(user.username || '—')} · номер ${Number(user.id)}` : Number(ticket.userId)}</p>
       </div>
       <div class="form" style="margin-top:12px">
         <div class="field">
@@ -1643,7 +1650,7 @@ svg{display:block}
   }
 
   function adOrderDetailSheet(order){
-    openSheet(`Реклама #${order.id}`, `${order.placement_label} · ${fmt(order.total_stars)} Stars`, `
+    openSheet(`Реклама #${order.id}`, `${order.placement_label} · ${fmt(order.total_stars)} звёзд`, `
       <div class="card"><h3>${escapeHtml(order.title)}</h3><p style="white-space:pre-wrap">${escapeHtml(order.text)}</p>${order.url ? `<p style="margin-top:10px">${escapeHtml(order.url)}</p>` : ''}</div>
       <div class="facts" style="margin-top:10px"><div class="fact"><small>Аудитория</small><b>${fmt(order.audience_count)}</b></div><div class="fact"><small>Цена за пользователя</small><b>${order.stars_per_user} ⭐</b></div><div class="fact"><small>Итого</small><b>${fmt(order.total_stars)} ⭐</b></div></div>
       <div class="form" style="margin-top:12px"><div class="field"><label>Комментарий модератора</label><textarea id="adModerationNote">${escapeHtml(order.moderation_note || '')}</textarea></div>
@@ -1652,22 +1659,22 @@ svg{display:block}
 
   async function supportInboxSheet(){
     data.supportTickets = await api('/api/admin/support/tickets');
-    openSheet('Чат поддержки', 'Диалоги пользователей из Mini App', `
+    openSheet('Чат поддержки', 'Диалоги пользователей из мини-приложение', `
       <div class="list">${data.supportTickets.length ? data.supportTickets.map(ticket => `
         <button class="row" data-support-ticket="${ticket.id}">
-          <div class="row-icon">${icon('support-chat')}</div><div class="row-copy"><span class="row-title">${escapeHtml(ticket.user_name || String(ticket.user_id))}</span><span class="row-sub">ID ${ticket.user_id} · ${ticket.messages.length} сообщений</span></div><div class="row-extra"><span class="order-status ${ticket.status === 'closed' ? 'paid' : ticket.status === 'in_progress' ? 'approved' : 'pending'}">${ticket.status === 'closed' ? 'Закрыт' : ticket.status === 'in_progress' ? 'В работе' : 'Открыт'}</span></div>
+          <div class="row-icon">${icon('support-chat')}</div><div class="row-copy"><span class="row-title">${escapeHtml(ticket.user_name || String(ticket.user_id))}</span><span class="row-sub">идентификатор ${ticket.user_id} · ${ticket.messages.length} сообщений</span></div><div class="row-extra"><span class="order-status ${ticket.status === 'closed' ? 'paid' : ticket.status === 'in_progress' ? 'approved' : 'pending'}">${ticket.status === 'closed' ? 'Закрыт' : ticket.status === 'in_progress' ? 'В работе' : 'Открыт'}</span></div>
         </button>`).join('') : '<div class="card"><p>Обращений пока нет.</p></div>'}</div>`);
   }
 
   function supportTicketDetailSheet(ticket){
-    openSheet(`Поддержка · #${ticket.id}`, `${ticket.user_name || ticket.user_id} · ID ${ticket.user_id}`, `
+    openSheet(`Поддержка · #${ticket.id}`, `${escapeHtml(ticket.user_name || ticket.user_id)} · номер ${Number(ticket.user_id)}`, `
       <div class="admin-thread">${ticket.messages.map(message => `<div class="admin-message ${message.sender_type === 'support' ? 'support' : 'user'}">${escapeHtml(message.text)}<small>${message.sender_type === 'support' ? 'Поддержка' : 'Пользователь'} · ${formatDate(message.created_at)}</small></div>`).join('')}</div>
       <div class="form" style="margin-top:12px"><div class="field"><label>Ответ пользователю</label><textarea id="supportAdminReply" placeholder="Введите ответ"></textarea></div><button class="primary" data-support-reply="${ticket.id}">Отправить ответ</button>${ticket.status !== 'closed' ? `<button class="secondary" data-support-close="${ticket.id}">Закрыть обращение</button>` : ''}</div>`);
   }
 
   async function caseHistorySheet(){
     data.caseOpenings = await api('/api/admin/store/cases');
-    openSheet('История Premium кейса', 'Серверные результаты открытий', `
+    openSheet('История Премиум-кейса', 'Серверные результаты открытий', `
       <div class="list">${data.caseOpenings.length ? data.caseOpenings.map(row => `<div class="row"><div class="row-icon">${icon('case-box')}</div><div class="row-copy"><span class="row-title">${escapeHtml(row.reward_label)}</span><span class="row-sub">Юзер ${row.user_id} · стоимость ${fmt(row.cost)} AniCoin · ${formatDate(row.created_at)}</span></div><div class="row-extra"><span class="badge info">#${row.id}</span></div></div>`).join('') : '<div class="card"><p>Кейсы ещё не открывали.</p></div>'}</div>`);
   }
 
@@ -1698,7 +1705,7 @@ svg{display:block}
     openSheet('Опасная зона', 'Действия требуют подтверждения', `
       <div class="mini-list">
         <button id="restartBtn" class="danger">Перезапустить Telegram-бота</button>
-        <button id="clearCacheBtn" class="danger">Очистить кэш Mini App</button>
+        <button id="clearCacheBtn" class="danger">Очистить кэш мини-приложение</button>
         <button id="maintenanceBtn" class="danger">Включить технический режим</button>
       </div>
     `);
@@ -1708,18 +1715,18 @@ svg{display:block}
     promosSheet();
   }
 
-  function globalBanSheet(){
+  function globalБлокировкаSheet(){
     openSheet('Глобальная блокировка', 'Применение ко всем беседам', `
       <div class="form">
         <div class="field">
-          <label>ID или @username</label>
-          <input id="globalBanTarget" placeholder="@username или 123456789">
+          <label>идентификатор или имя пользователя</label>
+          <input id="globalБлокировкаTarget" placeholder="Имя пользователя или 123456789">
         </div>
         <div class="field">
           <label>Причина</label>
-          <textarea id="globalBanReason" placeholder="Причина глобальной блокировки"></textarea>
+          <textarea id="globalБлокировкаReason" placeholder="Причина глобальной блокировки"></textarea>
         </div>
-        <button id="globalBanBtn" class="danger">Заблокировать во всех беседах</button>
+        <button id="globalБлокировкаBtn" class="danger">Заблокировать во всех беседах</button>
       </div>
     `);
   }
@@ -1742,7 +1749,7 @@ svg{display:block}
         </button>
         <button class="row" data-action="payments">
           <div class="row-icon">${icon('coin')}</div>
-          <div class="row-copy"><span class="row-title">Платежи</span><span class="row-sub">Telegram Stars, возвраты и статусы</span></div>
+          <div class="row-copy"><span class="row-title">Платежи</span><span class="row-sub">Звёзды Telegram, возвраты и статусы</span></div>
           <div class="row-extra"><span class="badge info">Открыть</span></div>
         </button>
         <button class="row" data-action="store-ads">
@@ -1752,7 +1759,7 @@ svg{display:block}
         </button>
         <button class="row" data-action="support-inbox">
           <div class="row-icon">${icon('support-chat')}</div>
-          <div class="row-copy"><span class="row-title">Чат поддержки</span><span class="row-sub">Прямые обращения из Mini App</span></div>
+          <div class="row-copy"><span class="row-title">Чат поддержки</span><span class="row-sub">Прямые обращения из мини-приложение</span></div>
           <div class="row-extra"><span class="badge info">${fmt(data.storeOverview.open_tickets)}</span></div>
         </button>
         <button class="row" data-action="tickets">
@@ -1825,7 +1832,7 @@ svg{display:block}
 
   async function shiftsSheet(){
     const payload=await api('/api/admin/staff/shifts');
-    openSheet('Смены модераторов', 'Дежурства и итоговая статистика', `<div class="form"><div class="field"><label>Беседа</label><select id="shiftChat">${chatOptions()}</select></div><div class="field"><label>ID модератора</label><input id="shiftUser" type="number"></div><div class="field"><label>Начало</label><input id="shiftStart" type="datetime-local"></div><div class="field"><label>Окончание</label><input id="shiftEnd" type="datetime-local"></div><button class="primary" id="createShiftBtn">Назначить смену</button></div><div class="section-head"><h2>Последние смены</h2><span>${payload.items.length}</span></div><div class="list">${payload.items.slice(0,30).map(row=>`<div class="row"><div class="row-icon">${icon('clock')}</div><div class="row-copy"><span class="row-title">${row.user_id} · чат ${row.chat_id}</span><span class="row-sub">${formatDate(row.starts_at)} — ${formatDate(row.ends_at)} · варнов ${row.warnings_issued}, мутов ${row.mutes_issued}</span></div><div class="row-extra"><span class="badge">${escapeHtml(row.status)}</span></div></div>`).join('')}</div>`);
+    openSheet('Смены модераторов', 'Дежурства и итоговая статистика', `<div class="form"><div class="field"><label>Беседа</label><select id="shiftChat">${chatOptions()}</select></div><div class="field"><label>идентификатор модератора</label><input id="shiftUser" type="number"></div><div class="field"><label>Начало</label><input id="shiftStart" type="datetime-local"></div><div class="field"><label>Окончание</label><input id="shiftEnd" type="datetime-local"></div><button class="primary" id="createShiftBtn">Назначить смену</button></div><div class="section-head"><h2>Последние смены</h2><span>${payload.items.length}</span></div><div class="list">${payload.items.slice(0,30).map(row=>`<div class="row"><div class="row-icon">${icon('clock')}</div><div class="row-copy"><span class="row-title">${row.user_id} · чат ${row.chat_id}</span><span class="row-sub">${formatDate(row.starts_at)} — ${formatDate(row.ends_at)} · варнов ${row.warnings_issued}, мутов ${row.mutes_issued}</span></div><div class="row-extra"><span class="badge">${escapeHtml(row.status)}</span></div></div>`).join('')}</div>`);
   }
 
   async function backupsOperationsSheet(){
@@ -1838,11 +1845,11 @@ svg{display:block}
     const title=titleMap[kind]||'Настройка беседы';
     let body=`<div class="field"><label>Беседа</label><select id="opsChatSelect">${chatOptions()}</select></div>`;
     if(kind==='ladder') body+=`<label class="switch-line"><input id="opsLadderEnabled" type="checkbox" checked><span>Лестница включена</span></label><div class="field"><label>Шаги JSON</label><textarea id="opsLadderSteps" rows="10">${escapeHtml(JSON.stringify([{warnings:1,action:'warn',duration_seconds:0,label:'Предупреждение'},{warnings:2,action:'mute',duration_seconds:1800,label:'Мут 30 минут'},{warnings:3,action:'penalty_violator',duration_seconds:604800,label:'Нарушитель'},{warnings:4,action:'mute',duration_seconds:86400,label:'Мут 24 часа'},{warnings:5,action:'penalty_severe',duration_seconds:2592000,label:'Злостный нарушитель'},{warnings:6,action:'ban',duration_seconds:0,label:'Бан'}],null,2))}</textarea></div><button class="primary" id="saveLadderBtn">Сохранить</button>`;
-    if(kind==='permissions') body+=`<div class="field"><label>ID сотрудника</label><input id="opsPermissionUser" type="number"></div><div class="field"><label>Действие</label><select id="opsPermissionName"><option value="warn">Предупреждения</option><option value="mute">Мут</option><option value="ban">Бан</option><option value="unban">Разбан</option><option value="kick">Кик</option><option value="role_change">Роли</option></select></div><label class="switch-line"><input id="opsPermissionAllowed" type="checkbox" checked><span>Разрешено</span></label><div class="field"><label>Максимальный срок, секунд</label><input id="opsPermissionLimit" type="number" min="0"></div><button class="primary" id="savePermissionBtn">Сохранить право</button>`;
+    if(kind==='permissions') body+=`<div class="field"><label>идентификатор сотрудника</label><input id="opsPermissionUser" type="number"></div><div class="field"><label>Действие</label><select id="opsPermissionName"><option value="warn">Предупреждения</option><option value="mute">Мут</option><option value="ban">Бан</option><option value="unban">Разбан</option><option value="kick">Кик</option><option value="role_change">Роли</option></select></div><label class="switch-line"><input id="opsPermissionAllowed" type="checkbox" checked><span>Разрешено</span></label><div class="field"><label>Максимальный срок, секунд</label><input id="opsPermissionLimit" type="number" min="0"></div><button class="primary" id="savePermissionBtn">Сохранить право</button>`;
     if(kind==='antiraid'||kind==='emergency'||kind==='testmode') body+=`<label class="switch-line"><input id="opsModeEnabled" type="checkbox" checked><span>Включить режим</span></label><div class="field"><label>Причина</label><textarea id="opsModeReason"></textarea></div>${kind==='emergency'?'<div class="field"><label>Срок, секунд</label><input id="opsModeDuration" type="number" value="3600"></div>':''}<button class="primary" data-save-mode="${kind}">Применить</button>`;
     if(kind==='weekly') body+=`<button class="primary" id="generateWeeklyBtn">Сформировать отчёт</button><div id="weeklyResult"></div>`;
     if(kind==='style') body+=`<div class="field"><label>Стиль</label><select id="opsResponseStyle"><option value="ordinary">Обычный</option><option value="naruto">Naruto</option><option value="minimal">Минималистичный</option><option value="strict">Строгий</option></select></div><div class="field"><label>Длина</label><select id="opsResponseLength"><option value="full">Полная</option><option value="short">Краткая</option></select></div><label class="switch-line"><input id="opsDeleteCommand" type="checkbox"><span>Удалять команду пользователя</span></label><label class="switch-line"><input id="opsReplyThread" type="checkbox"><span>Отвечать в теме</span></label><button class="primary" id="saveResponseStyleBtn">Сохранить</button>`;
-    if(kind==='rules') body+=`<div class="card"><h3>Конструктор доступен в панели группы</h3><p>Выберите беседу и откройте её Mini App. Правила сохраняются сервером в таблице moderation_rules.</p></div><button class="primary" id="openRulesPanelBtn">Открыть конструктор</button>`;
+    if(kind==='rules') body+=`<div class="card"><h3>Конструктор доступен в панели группы</h3><p>Выберите беседу и откройте её мини-приложение. Правила сохраняются сервером в таблице moderation_rules.</p></div><button class="primary" id="openRulesPanelBtn">Открыть конструктор</button>`;
     if(kind==='chatinfo') { const chat=data.chats[0]; body+=`<div id="opsChatInfo" class="facts" style="margin-top:10px"></div><button class="primary" id="refreshChatInfoBtn">Показать карточку</button>`; }
     openSheet(title,'Настройка выбранной беседы',`<div class="form">${body}</div>`);
   }
@@ -1861,7 +1868,7 @@ svg{display:block}
               <div style="min-width:0">
                 <div class="user-name">${escapeHtml(item.name)}</div>
                 <span class="user-id">Код будет выдан после одобрения · база: ${escapeHtml(item.base_style)}</span>
-                <span class="user-username">${creator.username ? '@' + escapeHtml(creator.username) : 'без username'} · ID ${escapeHtml(creator.id || item.creator_id)}</span>
+                <span class="user-username">${creator.username ? '@' + escapeHtml(creator.username) : 'без имени пользователя'} · номер ${escapeHtml(creator.id || item.creator_id)}</span>
               </div>
             </div>
             <p>${escapeHtml(item.description || 'Описание отсутствует')}</p>
@@ -1886,27 +1893,27 @@ svg{display:block}
     const actions = analytics.actions || {};
     const topUsers = analytics.top_users || [];
     const recentEvents = analytics.recent_events || [];
-    openSheet('Центр автомодерации 2.0', 'Risk-score, память нарушителей и Sandbox', `
+    openSheet('Центр автомодерации 4.0', 'Уровень риска, память нарушителей и песочница', `
       <div class="metrics">
-        ${metric('Risk events', fmt(analytics.total_events || 0), 'Последние 24 часа', 'metric-threats')}
+        ${metric('События риска', fmt(analytics.total_events || 0), 'Последние 24 часа', 'metric-threats')}
         ${metric('Средний риск', Number(analytics.average_risk || 0).toFixed(1), '0–100', 'metric-security')}
-        ${metric('Удаления', fmt(actions.delete || 0), 'По решению V5.5', 'metric-reports')}
+        ${metric('Удаления', fmt(actions.delete || 0), 'По решению автомодерации', 'metric-reports')}
         ${metric('Муты/карантин', fmt((actions.mute || 0) + (actions.quarantine || 0)), 'Высокий риск', 'metric-cases')}
       </div>
       <div class="card" style="margin-top:12px">
-        <h3>Runtime</h3>
-        <p>Redis: ${health.runtime?.redis_connected ? 'подключён' : 'fallback'} · workers: ${health.worker_queue?.workers || 0} · очередь: ${health.worker_queue?.size || 0}/${health.worker_queue?.capacity || 0}</p>
+        <h3>Состояние служб</h3>
+        <p>Быстрый кэш: ${health.runtime?.redis_connected ? 'подключён' : 'резервный режим'} · обработчики: ${health.worker_queue?.workers || 0} · очередь: ${health.worker_queue?.size || 0}/${health.worker_queue?.capacity || 0}</p>
       </div>
       <div class="card" style="margin-top:12px">
         <h3>Топ риска</h3>
-        <div class="list">${topUsers.length ? topUsers.map(row => `<div class="row"><div class="row-copy"><span class="row-title">User ${row.user_id}</span><span class="row-sub">Событий ${row.events} · max risk ${Number(row.max_risk || 0).toFixed(1)}</span></div></div>`).join('') : '<p>За выбранный период событий нет.</p>'}</div>
+        <div class="list">${topUsers.length ? topUsers.map(row => `<div class="row"><div class="row-copy"><span class="row-title">Пользователь ${row.user_id}</span><span class="row-sub">Событий ${row.events} · максимальный риск ${Number(row.max_risk || 0).toFixed(1)}</span></div></div>`).join('') : '<p>За выбранный период событий нет.</p>'}</div>
       </div>
       <div class="card" style="margin-top:12px">
-        <h3>Последние risk-события</h3>
-        <div class="list">${recentEvents.length ? recentEvents.map(row => `<div class="row"><div class="row-copy"><span class="row-title">#${row.id} · User ${row.user_id} · risk ${Number(row.risk_score || 0).toFixed(1)}</span><span class="row-sub">${escapeHtml(row.action)} · ${escapeHtml((row.reasons || []).slice(0,2).join('; ') || 'без причины')}</span></div><div class="row-extra">${row.false_positive ? '<span class="badge success">false positive</span>' : `<button class="secondary" data-v55-fp="${row.id}">Ложное</button>`}</div></div>`).join('') : '<p>Risk-событий пока нет.</p>'}</div>
+        <h3>Последние события риска</h3>
+        <div class="list">${recentEvents.length ? recentEvents.map(row => `<div class="row"><div class="row-copy"><span class="row-title">#${row.id} · Пользователь ${row.user_id} · risk ${Number(row.risk_score || 0).toFixed(1)}</span><span class="row-sub">${escapeHtml(row.action)} · ${escapeHtml((row.reasons || []).slice(0,2).join('; ') || 'без причины')}</span></div><div class="row-extra">${row.false_positive ? '<span class="badge success">ложное срабатывание</span>' : `<button class="secondary" data-v55-fp="${row.id}">Ложное</button>`}</div></div>`).join('') : '<p>Событий риска пока нет.</p>'}</div>
       </div>
       <div class="card" style="margin-top:12px">
-        <h3>Moderation Sandbox</h3>
+        <h3>Песочница модерации</h3>
         <p>Проверка текста без удаления сообщения и без наказания пользователя.</p>
         <div class="field"><label>Текст</label><textarea id="v55SandboxText" rows="5" placeholder="Вставьте сообщение для проверки"></textarea></div>
         <div class="field"><label>Запрещённые слова, через запятую</label><input id="v55SandboxWords" placeholder="слово1, слово2"></div>
@@ -1923,11 +1930,11 @@ svg{display:block}
     const territories = world.territories || {};
     const taxes = world.taxes || {};
     const recentPrices = world.recent_prices || [];
-    openSheet('MMO Director 2.0', `Тик ${world.tick} · напряжение ${Number(world.tension || 0).toFixed(1)}%`, `
+    openSheet('Директор мира шиноби 3.0', `Тик ${world.tick} · напряжение ${Number(world.tension || 0).toFixed(1)}%`, `
       <div class="card"><h3>${escapeHtml(world.epoch || 'Мир шиноби')}</h3><p>Событий: ${events.length} · войн: ${wars.length} · территорий: ${Object.keys(territories).length}</p><p>Налоги: ${Object.keys(taxes).length ? Object.entries(taxes).map(([v,x]) => `${escapeHtml(v)} ${Number(x).toFixed(1)}%`).join(' · ') : '0%'}</p></div>
       <div class="card" style="margin-top:10px"><h3>События</h3>${events.length ? events.map(event => `<p>• ${escapeHtml(event.title || event.kind || 'Событие')}</p>`).join('') : '<p>Спокойный период.</p>'}</div>
-      <div class="card" style="margin-top:10px"><h3>Войны</h3>${wars.length ? wars.map(war => `<p>• ${escapeHtml(war.attacker)} vs ${escapeHtml(war.defender)} — ${war.score?.[0] || 0}:${war.score?.[1] || 0}</p>`).join('') : '<p>Активных войн нет.</p>'}</div>
-      <div class="card" style="margin-top:10px"><h3>Последние цены</h3>${recentPrices.length ? recentPrices.slice(-8).reverse().map(row => `<p>• ${escapeHtml(row.village || '—')} · ${escapeHtml(row.item || 'item')} — ${fmt(row.price || 0)} рё</p>`).join('') : '<p>Торговая история пока пуста.</p>'}</div>
+      <div class="card" style="margin-top:10px"><h3>Войны</h3>${wars.length ? wars.map(war => `<p>• ${escapeHtml(war.attacker)} против ${escapeHtml(war.defender)} — ${war.score?.[0] || 0}:${war.score?.[1] || 0}</p>`).join('') : '<p>Активных войн нет.</p>'}</div>
+      <div class="card" style="margin-top:10px"><h3>Последние цены</h3>${recentPrices.length ? recentPrices.slice(-8).reverse().map(row => `<p>• ${escapeHtml(row.village || '—')} · ${escapeHtml(row.item || 'предмет')} — ${fmt(row.price || 0)} рё</p>`).join('') : '<p>Торговая история пока пуста.</p>'}</div>
       <button class="primary" id="v55WorldTick" style="margin-top:12px">Выполнить тик мира</button>
     `);
   }
@@ -1953,7 +1960,7 @@ svg{display:block}
     if (name === 'backup') backupSheet();
     if (name === 'danger-zone') dangerSheet();
     if (name === 'gift-pack') giftPackSheet();
-    if (name === 'global-ban') globalBanSheet();
+    if (name === 'global-ban') globalБлокировкаSheet();
     if (name === 'ops-cases') await operationsCasesSheet();
     if (name === 'ops-appeals') await operationsAppealsSheet();
     if (name === 'ops-resources-history') await resourcesHistorySheet();
@@ -1973,21 +1980,21 @@ svg{display:block}
     if (name === 'ops-chatinfo') chatFeatureSheet('chatinfo');
     if (name === 'ops-style') chatFeatureSheet('style');
     if (name === 'bulk-premium') {
-      openSheet('Массовое продление', 'Для выбранной категории Premium', `
+      openSheet('Массовое продление', 'Для выбранной категории Премиум', `
         <div class="form">
           <div class="field">
             <label>Категория</label>
             <select id="bulkCategory">
-              <option>Все Premium-пользователи</option>
+              <option>Все Премиум-пользователи</option>
               <option>Истекают за 7 дней</option>
-              <option>Premium бесед</option>
+              <option>Премиум бесед</option>
             </select>
           </div>
           <div class="field">
             <label>Добавить дней</label>
             <input id="bulkDays" type="number" value="7">
           </div>
-          <button id="bulkPremiumBtn" class="primary">Продлить</button>
+          <button id="bulkПремиумBtn" class="primary">Продлить</button>
         </div>
       `);
     }
@@ -2015,7 +2022,7 @@ svg{display:block}
           ${avatarMarkup(data.admin.name || 'AniGuard Admin', data.admin.avatar_url || '', true)}
           <div style="min-width:0">
             <div class="profile-name">${data.admin.name || 'AniGuard Admin'}</div>
-            <span class="profile-id">Telegram ID: ${data.admin.id || '—'}</span>
+            <span class="profile-id">Telegram Идентификатор: ${data.admin.id || '—'}</span>
             <span class="profile-username">@${data.admin.username || 'без_username'} · маршрут /admin</span>
           </div>
         </div>
@@ -2046,7 +2053,7 @@ svg{display:block}
           const id = Number(e.target.dataset.v55Fp);
           await post(`/api/admin/v55/risk-events/${id}/false-positive`, {value:true});
           await v55IntelligenceSheet();
-          showToast('Отмечено как false positive');
+          showToast('Отмечено как ложное срабатывание');
           return;
         }
         if (e.target.id === 'v55SandboxRun') {
@@ -2057,7 +2064,7 @@ svg{display:block}
           const node = $('#v55SandboxResult');
           if (node) {
             node.style.display = 'block';
-            node.textContent = `Risk: ${result.risk_score}/100\nAction: ${result.action}\nReasons: ${(result.reasons || []).join('; ') || 'нет'}\nFactors: ${JSON.stringify(result.factors || {}, null, 2)}`;
+            node.textContent = `Риск: ${result.risk_score}/100\nДействие: ${result.action}\nПричины: ${(result.reasons || []).join('; ') || 'нет'}\nФакторы: ${JSON.stringify(result.factors || {}, null, 2)}`;
           }
           return;
         }
@@ -2167,7 +2174,7 @@ svg{display:block}
         if (e.target.id === 'savePermissionBtn') {
           const chatId = Number($('#opsChatSelect')?.value || 0);
           const userId = Number($('#opsPermissionUser')?.value || 0);
-          if (!chatId || !userId) throw new Error('Выберите беседу и укажите ID сотрудника');
+          if (!chatId || !userId) throw new Error('Выберите беседу и укажите идентификатор сотрудника');
           const limitRaw = $('#opsPermissionLimit')?.value;
           await api(`/api/admin/chats/${chatId}/permission-overrides`, {method:'PUT', body:JSON.stringify({
             user_id:userId,
@@ -2213,11 +2220,11 @@ svg{display:block}
           const box = $('#opsChatInfo');
           if (box) box.innerHTML = `
             <div class="fact"><small>Название</small><b>${escapeHtml(chat.name)}</b></div>
-            <div class="fact"><small>ID</small><b>${chat.id}</b></div>
+            <div class="fact"><small>Идентификатор</small><b>${chat.id}</b></div>
             <div class="fact"><small>Участников</small><b>${fmt(chat.members)}</b></div>
             <div class="fact"><small>Активных за неделю</small><b>${fmt(chat.active7)}</b></div>
             <div class="fact"><small>Бот</small><b>${escapeHtml(chat.botStatus)}</b></div>
-            <div class="fact"><small>Защита</small><b>${chat.antiSpam ? 'Антиспам включён' : 'Базовая'}</b></div>`;
+            <div class="fact"><small>Защита</small><b>${chat.antiСпам ? 'Антиспам включён' : 'Базовая'}</b></div>`;
         }
 
         const userNode = e.target.closest('[data-user-action],[data-user-sheet]');
@@ -2295,12 +2302,12 @@ svg{display:block}
           await supportInboxSheet();
         }
 
-        if (e.target.id === 'savePremiumBtn') {
+        if (e.target.id === 'saveПремиумBtn') {
           const entityType = $('#premiumTargetType').value;
           const entityId = Number($('#premiumTargetId').value.trim());
           const premiumTerm = $('#premiumDays').value;
           const permanent = premiumTerm === 'permanent';
-          if (!entityId) throw new Error('Укажите корректный Telegram ID');
+          if (!entityId) throw new Error('Укажите корректный Telegram идентификатор');
           await post('/api/admin/premium', {
             entity_type:entityType,
             entity_id:entityId,
@@ -2310,12 +2317,12 @@ svg{display:block}
             note:$('#premiumComment').value.trim() || $('#premiumSource').value
           });
           closeSheet();
-          await reloadRemoteData(permanent ? 'Premium выдан навсегда' : 'Premium выдан');
+          await reloadRemoteData(permanent ? 'Премиум выдан навсегда' : 'Премиум выдан');
         }
 
         if (e.target.id === 'saveCoinBtn') {
           const userId = Number($('#coinUserId').value.trim());
-          if (!userId) throw new Error('Укажите корректный ID пользователя');
+          if (!userId) throw new Error('Укажите корректный идентификатор пользователя');
           await post('/api/admin/coins', {
             user_id:userId, operation:$('#coinOperation').value,
             amount:Math.max(0, Number($('#coinValue').value || 0)), note:$('#coinReason').value.trim()
@@ -2327,13 +2334,13 @@ svg{display:block}
           const text = $('#broadcastText').value.trim() || 'Текст сообщения';
           const btnText = $('#broadcastButton').value.trim();
           const box = $('#broadcastPreviewBox'); box.classList.remove('hidden');
-          box.innerHTML = `<h3>Предпросмотр</h3><p style="margin-top:8px;white-space:pre-wrap">${text}</p>${btnText ? `<button class="primary" style="margin-top:12px">${btnText}</button>` : ''}`;
+          box.innerHTML = `<h3>Предпросмотр</h3><p style="margin-top:8px;white-space:pre-wrap">${escapeHtml(text)}</p>${btnText ? `<button class="primary" style="margin-top:12px">${escapeHtml(btnText)}</button>` : ''}`;
         }
 
         if (e.target.id === 'saveBroadcastBtn') {
           const text = $('#broadcastText').value.trim();
           if (!text) throw new Error('Введите текст рассылки');
-          const audienceMap = {'Все пользователи':'users','Активные за 7 дней':'active_users','Premium-пользователи':'premium_users','Владельцы бесед':'chat_owners'};
+          const audienceMap = {'Все пользователи':'users','Активные за 7 дней':'active_users','Премиум-пользователи':'premium_users','Владельцы бесед':'chat_owners'};
           await post('/api/admin/broadcast', {
             audience:audienceMap[$('#broadcastAudience').value] || 'users', text,
             button_text:$('#broadcastButton').value.trim() || null,
@@ -2353,15 +2360,15 @@ svg{display:block}
           await downloadExport(); closeSheet(); showToast('Отчёт сформирован');
         }
 
-        if (e.target.id === 'globalBanBtn') {
-          let target = $('#globalBanTarget').value.trim();
+        if (e.target.id === 'globalБлокировкаBtn') {
+          let target = $('#globalБлокировкаTarget').value.trim();
           if (target.startsWith('@')) {
             const found = data.users.find(u => u.username.toLowerCase() === target.slice(1).toLowerCase());
             if (!found) throw new Error('Пользователь с таким username не найден в базе');
             target = String(found.id);
           }
-          const id = Number(target); if (!id) throw new Error('Укажите ID или известный @username');
-          await post('/api/admin/block', {entity_type:id < 0 ? 'chat' : 'user', entity_id:id, blocked:true, reason:$('#globalBanReason').value.trim() || 'Глобальная блокировка'});
+          const id = Number(target); if (!id) throw new Error('Укажите идентификатор или известное имя пользователя');
+          await post('/api/admin/block', {entity_type:id < 0 ? 'chat' : 'user', entity_id:id, blocked:true, reason:$('#globalБлокировкаReason').value.trim() || 'Глобальная блокировка'});
           closeSheet(); await reloadRemoteData('Глобальная блокировка применена');
         }
 
@@ -2387,10 +2394,10 @@ svg{display:block}
         if (e.target.id === 'maintenanceBtn') {
           await post('/api/admin/system/action/maintenance', {}); closeSheet(); await reloadRemoteData('Технический режим включён');
         }
-        if (e.target.id === 'bulkPremiumBtn') {
+        if (e.target.id === 'bulkПремиумBtn') {
           const days = Math.max(1, Number($('#bulkDays').value || 7));
           const category = $('#bulkCategory').value;
-          const categoryMap = {'Все Premium-пользователи':'premium_users','Истекают за 7 дней':'expiring_users','Premium бесед':'premium_chats'};
+          const categoryMap = {'Все Премиум-пользователи':'premium_users','Истекают за 7 дней':'expiring_users','Премиум бесед':'premium_chats'};
           const result = await post('/api/admin/premium/bulk', {category:categoryMap[category] || 'premium_users', days});
           closeSheet(); await reloadRemoteData(`Продлено подписок: ${result.count}`);
         }

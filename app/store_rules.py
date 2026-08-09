@@ -14,12 +14,12 @@ AD_LABELS: Final[dict[str, str]] = {
 # Integer parts per million. Total = 1_000_000 exactly.
 PREMIUM_CASE_WEIGHTS: Final[tuple[tuple[str, int, int, str], ...]] = (
     ("coins", 992_490, 0, "AniCoin"),
-    ("premium", 4_000, 3_600, "Premium на 1 час"),
-    ("premium", 2_000, 86_400, "Premium на 1 день"),
-    ("premium", 1_000, 604_800, "Premium на 7 дней"),
-    ("premium", 400, 2_592_000, "Premium на 1 месяц"),
-    ("premium", 100, 15_552_000, "Premium на 6 месяцев"),
-    ("premium", 10, 31_536_000, "Premium на 1 год"),
+    ("premium", 4_000, 3_600, "Премиум на 1 час"),
+    ("premium", 2_000, 86_400, "Премиум на 1 день"),
+    ("premium", 1_000, 604_800, "Премиум на 7 дней"),
+    ("premium", 400, 2_592_000, "Премиум на 1 месяц"),
+    ("premium", 100, 15_552_000, "Премиум на 6 месяцев"),
+    ("premium", 10, 31_536_000, "Премиум на 1 год"),
 )
 
 

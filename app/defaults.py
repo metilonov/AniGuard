@@ -241,7 +241,7 @@ def default_chat_settings() -> dict[str, Any]:
         "anti_raid_window_seconds": 30,
         "anti_raid_quarantine_seconds": 3600,
 
-        # Moderation Intelligence 2.0 / AntiRaid 2.0.
+        # Moderation Intelligence 2.0 / адаптивная защита от рейдов.
         "moderation_v2_enabled": True,
         "risk_warn_threshold": 35,
         "risk_delete_threshold": 55,
@@ -255,6 +255,18 @@ def default_chat_settings() -> dict[str, Any]:
         "anti_raid_v2_message_window_seconds": 45,
         "anti_raid_v2_lock_threshold": 75,
         "anti_raid_v2_lock_seconds": 300,
+
+        # AniGuard 6.0 — Модерация 4.0.
+        "moderation_v4_enabled": True,
+        "moderation_shadow_mode": False,
+        "moderation_protection_level": "обычный",
+        "moderation_adaptive_enabled": True,
+        "moderation_newcomer_hours": 24,
+        "anti_raid_v4_enabled": True,
+        "anti_raid_v4_join_threshold": 10,
+        "anti_raid_v4_window_seconds": 60,
+        "anti_raid_v4_message_window_seconds": 60,
+        "anti_raid_v4_lock_seconds": 300,
 
         "emergency_mode_enabled": False,
         "emergency_mode_until": None,
@@ -292,7 +304,7 @@ def default_chat_settings() -> dict[str, Any]:
         "xp_per_message": 2,
         "coins_per_message": 1,
 
-        # Backward-compatible Premium aliases.
+        # Backward-compatible Премиум aliases.
         "premium_quarantine": False,
         "premium_cases": False,
         "premium_schedule": False,

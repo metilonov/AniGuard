@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import html
 import io
 import logging
@@ -51,6 +52,8 @@ from app.integrations.status import integration_status_text
 from app.integrations.runtime import integration_runtime
 from app.plugins import plugin_registry
 from app.moderation_v2.sandbox import run_sandbox
+from app.moderation_v4.engine import moderation_engine_v4
+from app.moderation_v4.anti_raid import adaptive_anti_raid_v4
 from app.defaults import default_basic_commands
 from app.db import SessionFactory
 from app.models import (
@@ -76,6 +79,8 @@ from app.models import (
     RPCommand,
     ResponseStylePack,
     User,
+    Payment,
+    StorePayment,
 )
 from app.durations import clean_reason, format_duration_ru, parse_duration_prefix
 from app.feature_services import (
@@ -88,6 +93,8 @@ from app.feature_services import (
 )
 from app.moderation_parser import TIMED_ACTIONS, detect_action, parse_moderation_command
 from app.pricing import PREMIUM_PLANS, get_plan
+from app.security import create_premium_payment_payload
+from app.payment_security import register_premium_invoice_intent, reserve_premium_invoice, consume_premium_invoice
 from app.store import complete_store_payment, validate_store_payment
 from app.response_styles import build_context, render_action_response, render_template
 from app.roles import (
@@ -353,7 +360,7 @@ def panel_keyboard() -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(
         inline_keyboard=[
             [InlineKeyboardButton(text="Открыть AniGuard", web_app=WebAppInfo(url=settings.webapp_url))],
-            [InlineKeyboardButton(text="Premium", callback_data="premium:choose")],
+            [InlineKeyboardButton(text="Премиум", callback_data="premium:choose")],
         ]
     )
 
@@ -461,8 +468,16 @@ async def resolve_target(message: Message, token: str | None = None) -> int | No
     return None
 
 
+def safe_user_error(exc: Exception, fallback: str = "Не удалось выполнить действие.") -> str:
+    if isinstance(exc, (ValueError, PermissionError)):
+        return str(exc)[:300]
+    logger.exception("Внутренняя ошибка AniGuard", exc_info=exc)
+    return fallback
+
+
 async def send_admin_error(message: Message, exc: Exception) -> None:
-    return await message.answer(f"<b>Не удалось выполнить действие.</b>\n{html.escape(str(exc))}")
+    safe = html.escape(safe_user_error(exc))
+    return await message.answer(f"<b>Не удалось выполнить действие.</b>\n{safe}")
 
 
 def profile_link(user_id: int, label: str) -> str:
@@ -577,7 +592,7 @@ def moderation_response(
     show_reason: bool = True,
     style: str = "ordinary",
     custom_templates: dict[str, Any] | None = None,
-    actor_name: str = "Admin",
+    actor_name: str = "Администратор",
     actor_username: str | None = None,
     target_name: str = "User",
     target_username: str | None = None,
@@ -622,7 +637,7 @@ def render_custom_template(
     duration_seconds: int | None,
     reason: str,
     chat_title: str,
-    actor_name: str = "Admin",
+    actor_name: str = "Администратор",
     target_name: str = "User",
     **extra: Any,
 ) -> str:
@@ -695,7 +710,7 @@ async def _answer_styled_action(
         action=action,
         custom_templates=custom_templates,
         actor_id=message.from_user.id if message.from_user else None,
-        actor_name=actor_user.first_name if actor_user else (message.from_user.first_name if message.from_user else "Admin"),
+        actor_name=actor_user.first_name if actor_user else (message.from_user.first_name if message.from_user else "Администратор"),
         admin_username=(f"@{actor_user.username}" if actor_user and actor_user.username else "—"),
         target_id=effective_target or None,
         target_name=target_user.first_name if target_user else (message.from_user.first_name if message.from_user else "User"),
@@ -916,7 +931,7 @@ async def register_chat_callback(callback: CallbackQuery) -> None:
             "✅ <b>Беседа зарегистрирована</b>\n\n"
             "AniGuard получил необходимые права администратора.\n\n"
             "🛡 Защита и модерация запущены.\n"
-            "⚙️ Настройки доступны в Mini App.\n"
+            "⚙️ Настройки доступны в мини-приложение.\n"
             "📋 Для открытия панели используйте команду /panel.",
             reply_markup=success_keyboard,
         )
@@ -924,13 +939,13 @@ async def register_chat_callback(callback: CallbackQuery) -> None:
     except Exception as exc:
         logger.exception("Could not register chat %s: %s", chat_id, exc)
         try:
-            await callback.answer(f"Не удалось зарегистрировать беседу: {str(exc)[:120]}", show_alert=True)
+            await callback.answer(f"Не удалось зарегистрировать беседу: {safe_user_error(exc)}", show_alert=True)
         except Exception:
             pass
 
 
 async def synchronize_registered_chats() -> None:
-    """Refresh all persistent groups before Mini App requests arrive."""
+    """Refresh all persistent groups before мини-приложение requests arrive."""
     async with SessionFactory() as session:
         stored_ids = set(
             int(value)
@@ -955,8 +970,8 @@ async def start_handler(message: Message, command: CommandObject) -> None:
 
     text = (
         "<b>AniGuard — управление Telegram-беседой</b>\n\n"
-        "Модерация, антирейд, жалобы, RP-команды, ранги и Premium через Telegram Stars.\n"
-        "Добавьте бота администратором в беседу, отправьте там /panel, затем откройте Mini App."
+        "Модерация, антирейд, жалобы, ролевые команды, ранги и Премиум через звёзды Telegram.\n"
+        "Добавьте бота администратором в беседу, отправьте там /panel, затем откройте мини-приложение."
     )
     await message.answer(text, reply_markup=panel_keyboard())
 
@@ -1081,8 +1096,8 @@ async def send_member_info(message: Message, raw_target: str | None = None, *, f
             "🍥 <b>Свиток ниндзя</b>",
             "",
             f"👤 Пользователь: {profile_link(user.id, full_name)}",
-            f"🆔 ID: <code>{user.id}</code>",
-            f"🔗 Username: {html.escape(username)}",
+            f"🆔 Идентификатор: <code>{user.id}</code>",
+            f"🔗 Имя пользователя: {html.escape(username)}",
             "",
             f"🥷 Роль: <b>{html.escape(role_name(membership.role, naruto=True))}</b>{html.escape(role_until)}",
             f"⚡ Уровень власти: <b>{role_level(membership.role)}</b>",
@@ -1101,8 +1116,8 @@ async def send_member_info(message: Message, raw_target: str | None = None, *, f
             "👤 <b>Информация о пользователе</b>",
             "",
             f"Имя: {profile_link(user.id, full_name)}",
-            f"ID: <code>{user.id}</code>",
-            f"Username: {html.escape(username)}",
+            f"Идентификатор: <code>{user.id}</code>",
+            f"Имя пользователя: {html.escape(username)}",
             "",
             f"Роль: <b>{html.escape(role_name(membership.role))}</b>{html.escape(role_until)}",
             f"Уровень власти: <b>{role_level(membership.role)}</b>",
@@ -1148,7 +1163,7 @@ async def change_role_from_message(message: Message, raw: str | None, *, naruto:
             raise ValueError("Ответьте на сообщение пользователя или укажите @username")
         role_key, trailing = _extract_named_value(payload, _role_alias_map())
         if role_key is None:
-            raise ValueError("Не указана роль. Пример: /role @user модератор 7 дней")
+            raise ValueError("Не указана роль. Ответьте на сообщение пользователя и укажите роль и срок, например: «Роль модератор 7 дней».")
         duration = parse_duration_prefix(trailing)
         reason = clean_reason(trailing[duration.consumed:]) or "Назначение роли командой"
         try:
@@ -1320,7 +1335,7 @@ async def appeal_alias_handler(message: Message) -> None:
 @router.message(Command("support"))
 async def support_handler(message: Message) -> None:
     await message.answer(
-        "🛟 <b>Поддержка AniGuard</b>\nНапишите в @anicode_support_bot и укажите ID беседы и краткое описание проблемы."
+        "🛟 <b>Поддержка AniGuard</b>\nНапишите в @anicode_support_bot и укажите идентификатор беседы и краткое описание проблемы."
     )
 
 
@@ -1340,7 +1355,7 @@ async def panel_handler(message: Message) -> None:
         me = await bot.get_me()
         deep_link = f"https://t.me/{me.username}?start=panel"
         await message.answer(
-            "Беседа зарегистрирована. Откройте личный чат с ботом и запустите Mini App.",
+            "Беседа зарегистрирована. Откройте личный чат с ботом и запустите мини-приложение.",
             reply_markup=InlineKeyboardMarkup(
                 inline_keyboard=[[InlineKeyboardButton(text="Открыть бота", url=deep_link)]]
             ),
@@ -1361,9 +1376,9 @@ async def help_handler(message: Message) -> None:
         "Игровые действия работают ответом на сообщение или с @username. "
         "Для названий, совпадающих с модерацией, игровую версию можно вызвать так: "
         "<code>игра расен сюрикен @user</code>.\n\n"
-        "Роли: <code>/role @user модератор 7 дней</code>. "
+        "Роли назначаются ответом на сообщение пользователя или через панель управления. "
         "Информация: <code>/info @user</code>. Администрация: <code>/admin</code>.\n\n"
-        "Полный список разделён на обычные и Premium-команды в Mini App."
+        "Полный список разделён на обычные и Премиум-команды в мини-приложение."
     )
 
 
@@ -1371,7 +1386,7 @@ async def send_premium_plans(message: Message, chat_id: int | None = None) -> No
     if chat_id is None and message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
         chat_id = message.chat.id
     if chat_id is None:
-        await message.answer("Откройте Mini App и выберите беседу для покупки Premium.")
+        await message.answer("Откройте мини-приложение и выберите беседу для покупки Премиума.")
         return
     await require_chat_admin(bot, chat_id, message.from_user.id)
     rows = []
@@ -1383,7 +1398,7 @@ async def send_premium_plans(message: Message, chat_id: int | None = None) -> No
             )]
         )
     await message.answer(
-        "<b>AniGuard Premium</b>\nPremium приобретается для выбранной беседы.",
+        "<b>AniGuard Премиум</b>\nПремиум приобретается для выбранной беседы.",
         reply_markup=InlineKeyboardMarkup(inline_keyboard=rows),
     )
 
@@ -1404,9 +1419,9 @@ async def v55_status_handler(message: Message) -> None:
     await message.answer(
         "🛡 <b>AniGuard V5.5</b>\n\n"
         f"Плагины: <b>{plugins['healthy']}/{plugins['total']}</b>\n"
-        f"Redis: <b>{'online' if runtime['redis_connected'] else 'fallback'}</b>\n"
+        f"Быстрый кэш: <b>{'подключён' if runtime['redis_connected'] else 'резервный режим'}</b>\n"
         f"Scheduler: <b>{'online' if runtime['scheduler'] else 'off'}</b>\n"
-        f"Moderation workers: <b>{len(moderation_worker_pool.tasks)}</b>\n"
+        f"Обработчики модерации: <b>{len(moderation_worker_pool.tasks)}</b>\n"
         f"Очередь ML/OCR: <b>{moderation_worker_pool.queue.qsize()}/{moderation_worker_pool.queue.maxsize}</b>"
     )
 
@@ -1442,8 +1457,8 @@ async def moderation_sandbox_handler(message: Message, command: CommandObject) -
         await session.rollback()
     reasons = "\n".join(f"• {html.escape(str(reason))}" for reason in result.get("reasons", [])) or "• Причин высокого риска нет"
     await message.answer(
-        "🧪 <b>Moderation Sandbox</b>\n\n"
-        f"Risk: <b>{result['risk_score']}/100</b>\n"
+        "🧪 <b>Песочница модерации</b>\n\n"
+        f"Уровень риска: <b>{result['risk_score']}/100</b>\n"
         f"Действие: <b>{html.escape(str(result['action']))}</b>\n\n"
         f"{reasons}\n\n"
         "Это тест: сообщение не удалялось и наказание не применялось."
@@ -1454,55 +1469,78 @@ async def moderation_sandbox_handler(message: Message, command: CommandObject) -
 async def promo_handler(message: Message, command: CommandObject) -> None:
     code = (command.args or "").strip().upper()
     if not code:
-        await message.answer("Использование: <code>/promo КОД</code>")
+        await message.answer("Введите: <code>Промокод КОД</code>")
         return
-    async with SessionFactory() as session:
-        await upsert_user(session, message.from_user)
-        promo = await session.get(PromoCode, code)
-        if not promo or not promo.active:
-            await message.answer("Промокод не найден или отключён.")
-            return
-        if promo.uses >= promo.max_uses:
-            await message.answer("Лимит активаций промокода исчерпан.")
-            return
-        redeemed = await session.scalar(
-            select(PromoRedemption).where(
-                PromoRedemption.code == code, PromoRedemption.user_id == message.from_user.id
+    if len(code) > 32 or not re.fullmatch(r"[A-ZА-ЯЁ0-9_-]+", code):
+        await message.answer("Некорректный формат промокода.")
+        return
+    allowed, _ = await integration_runtime.rate_limit(
+        f"promo:{message.from_user.id}", limit=8, window_seconds=60
+    )
+    if not allowed:
+        await message.answer("Слишком много попыток. Попробуйте позже.")
+        return
+    lock_key = f"promo-redeem:{code}:{message.from_user.id}"
+    if not await integration_runtime.acquire_lock(lock_key, ttl=15):
+        await message.answer("Этот промокод уже обрабатывается.")
+        return
+    try:
+        async with SessionFactory() as session:
+            await upsert_user(session, message.from_user)
+            promo = await session.scalar(
+                select(PromoCode).where(PromoCode.code == code).with_for_update()
             )
-        )
-        if redeemed:
-            await message.answer("Вы уже активировали этот промокод.")
-            return
-        if promo.reward_type == "premium":
-            await set_entity_premium(
-                session,
-                entity_type="user",
-                entity_id=message.from_user.id,
-                days=promo.reward_value,
-                admin_id=promo.created_by,
-                permanent=False,
-                plan="promo",
-                note=f"Промокод {code}",
+            if not promo or not promo.active:
+                await message.answer("Промокод не найден или отключён.")
+                return
+            if promo.uses >= promo.max_uses:
+                await message.answer("Лимит активаций промокода исчерпан.")
+                return
+            redeemed = await session.scalar(
+                select(PromoRedemption).where(
+                    PromoRedemption.code == code, PromoRedemption.user_id == message.from_user.id
+                )
             )
-            reward_text = f"Premium на {promo.reward_value} дней"
-        else:
-            wallet = await session.get(UserWallet, message.from_user.id)
-            if not wallet:
-                wallet = UserWallet(user_id=message.from_user.id, balance=0)
-                session.add(wallet)
-            wallet.balance += promo.reward_value
-            reward_text = f"{promo.reward_value:,} AniCoin".replace(",", " ")
-        session.add(PromoRedemption(code=code, user_id=message.from_user.id))
-        promo.uses += 1
-        await session.commit()
-    await message.answer(f"Промокод активирован. Начислено: <b>{reward_text}</b>.")
+            if redeemed:
+                await message.answer("Вы уже активировали этот промокод.")
+                return
+            if promo.reward_type == "premium":
+                await set_entity_premium(
+                    session,
+                    entity_type="user",
+                    entity_id=message.from_user.id,
+                    days=promo.reward_value,
+                    admin_id=promo.created_by,
+                    permanent=False,
+                    plan="promo",
+                    note=f"Промокод {code}",
+                )
+                reward_text = f"Премиум на {promo.reward_value} дней"
+            else:
+                wallet = await session.scalar(
+                    select(UserWallet)
+                    .where(UserWallet.user_id == message.from_user.id)
+                    .with_for_update()
+                )
+                if not wallet:
+                    wallet = UserWallet(user_id=message.from_user.id, balance=0)
+                    session.add(wallet)
+                    await session.flush()
+                wallet.balance = int(wallet.balance) + int(promo.reward_value)
+                reward_text = f"{promo.reward_value:,} AniCoin".replace(",", " ")
+            session.add(PromoRedemption(code=code, user_id=message.from_user.id))
+            promo.uses += 1
+            await session.commit()
+        await message.answer(f"Промокод активирован. Начислено: <b>{reward_text}</b>.")
+    finally:
+        await integration_runtime.release_lock(lock_key)
 
 
 @router.message(Command("premium"))
 async def premium_handler(message: Message) -> None:
     try:
         if message.chat.type == ChatType.PRIVATE:
-            await message.answer("Выберите беседу в Mini App или вызовите /premium в нужной группе.")
+            await message.answer("Выберите беседу в мини-приложении или откройте раздел Премиум в нужной группе.")
         else:
             await send_premium_plans(message, message.chat.id)
     except Exception as exc:
@@ -1512,7 +1550,7 @@ async def premium_handler(message: Message) -> None:
 @router.callback_query(F.data == "premium:choose")
 async def premium_choose_callback(callback: CallbackQuery) -> None:
     await callback.answer()
-    await callback.message.answer("Выберите беседу в Mini App, затем откройте раздел Premium.")
+    await callback.message.answer("Выберите беседу в мини-приложении, затем откройте раздел Премиум.")
 
 
 @router.callback_query(F.data.startswith("buy:"))
@@ -1522,19 +1560,31 @@ async def premium_buy_callback(callback: CallbackQuery) -> None:
         chat_id = int(raw_chat_id)
         await require_chat_admin(bot, chat_id, callback.from_user.id)
         plan = get_plan(plan_code)
-        payload = f"agp:{chat_id}:{callback.from_user.id}:{plan.code}:{int(time.time())}"
+        if plan.scope != "group":
+            raise ValueError("Для беседы выбран неверный тариф")
+        payload = create_premium_payment_payload(chat_id, callback.from_user.id, plan.code)
+        async with SessionFactory() as intent_session:
+            await register_premium_invoice_intent(
+                intent_session,
+                payload=payload,
+                user_id=callback.from_user.id,
+                chat_id=chat_id,
+                plan_code=plan.code,
+                stars=plan.stars,
+            )
+            await intent_session.commit()
         await bot.send_invoice(
             chat_id=callback.from_user.id,
             title=f"AniGuard {plan.title}",
             description=plan.description,
             payload=payload,
             currency="XTR",
-            prices=[LabeledPrice(label=f"Premium {plan.days} дней", amount=plan.stars)],
+            prices=[LabeledPrice(label=f"Премиум на {plan.days} дней", amount=plan.stars)],
             provider_token="",
         )
         await callback.answer("Счёт отправлен в личный чат с ботом.")
     except Exception as exc:
-        await callback.answer(str(exc), show_alert=True)
+        await callback.answer(safe_user_error(exc), show_alert=True)
 
 
 @router.pre_checkout_query()
@@ -1545,7 +1595,27 @@ async def pre_checkout_handler(query: PreCheckoutQuery) -> None:
             plan = get_plan(plan_code)
             if query.from_user.id != user_id or query.currency != "XTR" or query.total_amount != plan.stars:
                 raise ValueError("Параметры платежа не совпадают")
-            await require_chat_admin(bot, chat_id, user_id)
+            if (chat_id == 0 and plan.scope != "account") or (chat_id != 0 and plan.scope != "group"):
+                raise ValueError("Тип тарифа не совпадает с получателем")
+            if chat_id != 0:
+                await require_chat_admin(bot, chat_id, user_id)
+            payload_hash = hashlib.sha256(query.invoice_payload.encode("utf-8")).hexdigest()[:32]
+            lock_key = f"premium-precheckout:{payload_hash}"
+            if not await integration_runtime.acquire_lock(lock_key, ttl=15):
+                raise ValueError("Этот счёт уже проверяется")
+            try:
+                async with SessionFactory() as session:
+                    await reserve_premium_invoice(
+                        session,
+                        payload=query.invoice_payload,
+                        user_id=user_id,
+                        chat_id=chat_id,
+                        plan_code=plan.code,
+                        stars=plan.stars,
+                    )
+                    await session.commit()
+            finally:
+                await integration_runtime.release_lock(lock_key)
         elif query.invoice_payload.startswith(("agc:", "aga:")):
             async with SessionFactory() as session:
                 await validate_store_payment(
@@ -1559,7 +1629,7 @@ async def pre_checkout_handler(query: PreCheckoutQuery) -> None:
             raise ValueError("Неизвестный тип счёта")
         await query.answer(ok=True)
     except Exception as exc:
-        await query.answer(ok=False, error_message=str(exc)[:200])
+        await query.answer(ok=False, error_message=safe_user_error(exc, "Платёж не прошёл проверку.")[:200])
 
 
 @router.message(F.successful_payment)
@@ -1568,19 +1638,40 @@ async def successful_payment_handler(message: Message) -> None:
     try:
         if payment.invoice_payload.startswith("agp:"):
             chat_id, user_id, plan_code = parse_payment_payload(payment.invoice_payload)
-            async with SessionFactory() as session:
-                chat = await grant_premium(
-                    session,
-                    user_id=user_id,
-                    chat_id=chat_id,
-                    plan_code=plan_code,
-                    stars=payment.total_amount,
-                    payload=payment.invoice_payload,
-                    charge_id=payment.telegram_payment_charge_id,
-                )
-                await session.commit()
+            plan = get_plan(plan_code)
+            if message.from_user.id != user_id or payment.currency != "XTR" or payment.total_amount != plan.stars:
+                raise ValueError("Параметры подтверждённого платежа не совпадают")
+            if (chat_id == 0 and plan.scope != "account") or (chat_id != 0 and plan.scope != "group"):
+                raise ValueError("Тип тарифа не совпадает с получателем")
+            recipient_key = f"chat:{chat_id}" if chat_id != 0 else f"user:{user_id}"
+            lock_key = f"premium-recipient:{recipient_key}"
+            if not await integration_runtime.acquire_lock(lock_key, ttl=30):
+                raise ValueError("Платёж для этого получателя уже обрабатывается")
+            try:
+                async with SessionFactory() as session:
+                    await consume_premium_invoice(
+                        session,
+                        payload=payment.invoice_payload,
+                        user_id=user_id,
+                        chat_id=chat_id,
+                        plan_code=plan.code,
+                        stars=plan.stars,
+                        charge_id=payment.telegram_payment_charge_id,
+                    )
+                    chat = await grant_premium(
+                        session,
+                        user_id=user_id,
+                        chat_id=chat_id,
+                        plan_code=plan_code,
+                        stars=payment.total_amount,
+                        payload=payment.invoice_payload,
+                        charge_id=payment.telegram_payment_charge_id,
+                    )
+                    await session.commit()
+            finally:
+                await integration_runtime.release_lock(lock_key)
             await message.answer(
-                f"<b>Premium активирован.</b>\nБеседа: {html.escape(chat.title)}\n"
+                f"<b>Премиум активирован.</b>\nБеседа: {html.escape(chat.title)}\n"
                 f"Активен до: {chat.premium_until.strftime('%d.%m.%Y %H:%M UTC')}"
             )
             return
@@ -1610,8 +1701,12 @@ async def successful_payment_handler(message: Message) -> None:
             return
 
         raise ValueError("Неизвестный тип платежа")
-    except Exception as exc:
-        await message.answer(f"Платёж получен, но активация не завершена: {html.escape(str(exc))}")
+    except Exception:
+        logger.exception("Ошибка обработки подтверждённого платежа")
+        await message.answer(
+            "Платёж получен Telegram, но автоматическая активация не завершена. "
+            "Обратитесь в поддержку AniGuard."
+        )
 
 
 
@@ -1918,7 +2013,7 @@ async def unlock_handler(message: Message) -> None:
 
 async def submit_smart_report(message: Message, raw: str | None) -> None:
     if not message.reply_to_message or not message.reply_to_message.from_user:
-        await message.answer("Ответьте командой /report на сообщение нарушителя.")
+        await message.answer("Ответьте на сообщение нарушителя и выберите действие «Пожаловаться».")
         return
     await ensure_context(message)
     async with SessionFactory() as session:
@@ -2006,7 +2101,7 @@ async def top_handler(message: Message) -> None:
         return
     lines = ["<b>Топ участников</b>"]
     for index, (membership, user) in enumerate(rows, 1):
-        lines.append(f"{index}. {html.escape(user.first_name)} — {membership.xp} XP")
+        lines.append(f"{index}. {html.escape(user.first_name)} — {membership.xp} опыта")
     await message.answer("\n".join(lines))
 
 
@@ -2070,7 +2165,7 @@ async def links_handler(message: Message, command: CommandObject) -> None:
 
 @router.message(Command("captcha"))
 async def captcha_settings_handler(message: Message, command: CommandObject) -> None:
-    await toggle_setting_command(message, command, "captcha_enabled", "CAPTCHA")
+    await toggle_setting_command(message, command, "captcha_enabled", "проверка новичков")
 
 
 @router.message(Command("words"))
@@ -2085,7 +2180,7 @@ async def anime_handler(message: Message, command: CommandObject) -> None:
 
 @router.message(Command("rptoggle"))
 async def rp_toggle_handler(message: Message, command: CommandObject) -> None:
-    await toggle_setting_command(message, command, "rp_enabled", "RP-команды")
+    await toggle_setting_command(message, command, "rp_enabled", "ролевые команды")
 
 
 @router.message(Command("susanoo"))
@@ -2170,10 +2265,10 @@ async def add_rule_handler(message: Message, command: CommandObject) -> None:
             if not premium_access and (count or 0) >= 5:
                 raise PermissionError("Бесплатный тариф позволяет создать до 5 правил")
             if premium_access and (count or 0) >= 100:
-                raise PermissionError("Premium позволяет создать до 100 правил")
+                raise PermissionError("Премиум позволяет создать до 100 правил")
             premium_rule = action_type == "quarantine"
             if premium_rule and not premium_access:
-                raise PermissionError("Карантин в правилах требует Premium")
+                raise PermissionError("Карантин в правилах требует Премиум")
             row = ModerationRule(
                 chat_id=message.chat.id,
                 name=name,
@@ -2211,11 +2306,11 @@ async def rp_list_handler(message: Message) -> None:
     async with SessionFactory() as session:
         rows = (await session.scalars(select(RPCommand).where(RPCommand.chat_id == message.chat.id).order_by(RPCommand.name))).all()
     if not rows:
-        await message.answer("RP-команды не созданы.")
+        await message.answer("Ролевые команды не созданы.")
         return
-    lines = ["<b>RP-команды</b>"]
+    lines = ["<b>ролевые команды</b>"]
     for row in rows:
-        kind = "Premium" if row.is_premium else "Обычная"
+        kind = "Премиум" if row.is_premium else "Обычная"
         state = "вкл" if row.enabled else "выкл"
         lines.append(f"{row.id}. {html.escape(row.name)} · {kind} · {state}")
     await message.answer("\n".join(lines))
@@ -2227,7 +2322,7 @@ async def add_rp_handler(message: Message, command: CommandObject) -> None:
         await ensure_group_admin(message)
         parts = [part.strip() for part in (command.args or "").split("|", 1)]
         if len(parts) != 2:
-            raise ValueError("Формат: /addrp команда | {actor} выполнил действие над {target}")
+            raise ValueError("Создайте ролевую команду через конструктор в панели управления.")
         name, template = parts
         async with SessionFactory() as session:
             await get_chat_or_raise(session, message.chat.id)
@@ -2236,13 +2331,13 @@ async def add_rp_handler(message: Message, command: CommandObject) -> None:
                 session, chat_id=message.chat.id, user_id=message.from_user.id
             )
             if not premium_access and (count or 0) >= 25:
-                raise PermissionError("Бесплатный тариф позволяет создать до 25 RP-команд")
+                raise PermissionError("Бесплатный тариф позволяет создать до 25 ролевые команд")
             existing = await session.scalar(select(RPCommand).where(RPCommand.chat_id == message.chat.id, func.lower(RPCommand.name) == name.lower()))
             if existing:
                 raise ValueError("Команда с таким названием уже существует")
             session.add(RPCommand(chat_id=message.chat.id, name=name, response_template=template, created_by=message.from_user.id))
             await session.commit()
-        await message.answer(f"RP-команда «{html.escape(name)}» создана.")
+        await message.answer(f"Ролевая команда «{html.escape(name)}» создана.")
     except Exception as exc:
         await send_admin_error(message, exc)
 
@@ -2255,10 +2350,10 @@ async def delete_rp_handler(message: Message, command: CommandObject) -> None:
         async with SessionFactory() as session:
             row = await session.scalar(select(RPCommand).where(RPCommand.chat_id == message.chat.id, func.lower(RPCommand.name) == name))
             if not row:
-                raise ValueError("RP-команда не найдена")
+                raise ValueError("ролевая команда не найдена")
             await session.delete(row)
             await session.commit()
-        await message.answer("RP-команда удалена.")
+        await message.answer("ролевая команда удалена.")
     except Exception as exc:
         await send_admin_error(message, exc)
 
@@ -2410,7 +2505,7 @@ async def apply_captcha_failure(
         elif action == "notify":
             await bot.send_message(
                 challenge.chat_id,
-                f"Новый участник <a href=\"tg://user?id={challenge.user_id}\">не прошёл CAPTCHA</a>. "
+                f"Новый участник <a href=\"tg://user?id={challenge.user_id}\">не прошёл проверка новичков</a>. "
                 "Требуется решение модератора.",
             )
             result_text = "Проверка не пройдена. Модераторы уведомлены."
@@ -2445,7 +2540,7 @@ async def captcha_expiry_worker() -> None:
                     )
                 ).all()
                 for challenge in rows:
-                    await apply_captcha_failure(session, challenge, reason="Время на CAPTCHA истекло")
+                    await apply_captcha_failure(session, challenge, reason="Время на проверка новичков истекло")
                 if rows:
                     await session.commit()
         except asyncio.CancelledError:
@@ -2545,7 +2640,7 @@ async def new_members_handler(message: Message) -> None:
         raid_detected = len(join_bucket) >= int(chat_settings.get("anti_raid_join_threshold", chat_settings.get("raid_join_limit", 8)))
         v55_join_signal = None
         if settings.anti_raid_v2_enabled and bool(chat_settings.get("anti_raid_v2_enabled", True)):
-            v55_join_signal = anti_raid_service.observe_join(
+            v55_join_signal = adaptive_anti_raid_v4.observe_join(
                 chat.id,
                 len(message.new_chat_members),
                 {
@@ -2704,11 +2799,11 @@ async def captcha_callback(callback: CallbackQuery) -> None:
             if not challenge or challenge.resolved_at or challenge.passed:
                 raise ValueError("Проверка уже завершена")
             if callback.from_user.id != challenge.user_id:
-                await callback.answer("Эта CAPTCHA предназначена другому пользователю.", show_alert=True)
+                await callback.answer("Эта проверка новичков предназначена другому пользователю.", show_alert=True)
                 return
             expires_at = as_utc(challenge.expires_at)
             if expires_at and expires_at <= utcnow():
-                await apply_captcha_failure(session, challenge, reason="Время на CAPTCHA истекло")
+                await apply_captcha_failure(session, challenge, reason="Время на проверка новичков истекло")
                 await session.commit()
                 raise ValueError("Время проверки истекло")
             options = list(challenge.options or [])
@@ -2739,7 +2834,7 @@ async def captcha_callback(callback: CallbackQuery) -> None:
 
             challenge.attempts_left = max(0, int(challenge.attempts_left or 1) - 1)
             if challenge.attempts_left <= 0:
-                await apply_captcha_failure(session, challenge, reason="Закончились попытки CAPTCHA")
+                await apply_captcha_failure(session, challenge, reason="Закончились попытки проверка новичков")
                 await session.commit()
                 await callback.answer("Попытки закончились.", show_alert=True)
                 return
@@ -2749,7 +2844,7 @@ async def captcha_callback(callback: CallbackQuery) -> None:
                 show_alert=True,
             )
     except Exception as exc:
-        await callback.answer(str(exc), show_alert=True)
+        await callback.answer(safe_user_error(exc), show_alert=True)
 
 
 def _message_domains(message: Message, text: str) -> set[str]:
@@ -2861,6 +2956,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             add_warning: bool = True,
             quarantine: bool = False,
             forced_mute_seconds: int | None = None,
+            forced_ban: bool = False,
             extra_details: dict[str, Any] | None = None,
         ) -> bool:
             await delete_message()
@@ -2875,7 +2971,12 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                     user_member.quarantined_until = until
                 except Exception:
                     pass
-            if forced_mute_seconds and forced_mute_seconds > 0 and not quarantine:
+            if forced_ban:
+                try:
+                    await bot.ban_chat_member(chat.id, membership.user_id)
+                except Exception:
+                    pass
+            elif forced_mute_seconds and forced_mute_seconds > 0 and not quarantine:
                 until = utcnow() + timedelta(seconds=max(30, int(forced_mute_seconds)))
                 try:
                     await bot.restrict_chat_member(chat.id, membership.user_id, muted_permissions(), until_date=until)
@@ -3225,10 +3326,10 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 flood_limit = max(3, flood_limit // 2)
         flood_trigger = len(flood_bucket) > flood_limit
 
-        # AniGuard V5.5 AntiRaid 2.0 correlates message bursts across different accounts.
+        # AniGuard V5.5 адаптивная защита от рейдов correlates message bursts across different accounts.
         raid_signal = None
         if settings.anti_raid_v2_enabled and bool(settings_data.get("anti_raid_v2_enabled", True)):
-            raid_signal = anti_raid_service.observe_message(
+            raid_signal = adaptive_anti_raid_v4.observe_message(
                 chat.id,
                 membership.user_id,
                 text,
@@ -3258,7 +3359,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                         chat.id,
                         "anti_raid_v2_lockdown",
                         target_id=membership.user_id,
-                        reason="; ".join(raid_signal.reasons)[:500] or "AntiRaid 2.0",
+                        reason="; ".join(raid_signal.reasons)[:500] or "адаптивная защита от рейдов",
                         details={"severity": raid_signal.severity},
                     )
                     asyncio.create_task(
@@ -3268,7 +3369,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                         )
                     )
                 except Exception:
-                    logger.exception("AntiRaid 2.0 could not lock chat %s", chat.id)
+                    logger.exception("адаптивная защита от рейдов could not lock chat %s", chat.id)
 
         rules = (await session.scalars(select(ModerationRule).where(ModerationRule.chat_id == chat.id, ModerationRule.enabled.is_(True)))).all()
         signals = {"flood": flood_trigger, "newbie_link": newbie_link_trigger, "blocked_word": blocked_trigger, "mass_mentions": mass_mentions_trigger}
@@ -3304,8 +3405,8 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             if stopped:
                 return True
 
-        # If a legacy hard-rule is already guaranteed to act, Moderation V2 still
-        # records/explains the risk event but does not add a second warning.
+        # Если старое жёсткое правило уже гарантированно сработает, Модерация 4.0 всё равно
+        # фиксирует и объясняет уровень риска, но не добавляет второе предупреждение.
         legacy_known_trigger = any((
             enabled("anti_flood_enabled") and flood_trigger, duplicate_trigger, line_trigger,
             long_trigger, caps_trigger, emoji_trigger, hashtag_trigger, mass_mentions_trigger,
@@ -3319,10 +3420,10 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             image_text_trigger, local_media_safety_trigger, media_memory_unsafe_trigger, suspicious_newcomer,
         ))
 
-        # Unified Moderation Engine 2.0: combine independent weak/strong signals
+        # Единая Модерация 4.0: combine independent weak/strong signals
         # with decaying offender history into one explainable risk score.
         risk_decision = None
-        if settings.moderation_v2_enabled and bool(settings_data.get("moderation_v2_enabled", True)):
+        if settings.moderation_v4_enabled and bool(settings_data.get("moderation_v4_enabled", True)):
             risk_settings = {
                 **settings_data,
                 "risk_warn_threshold": settings_data.get("risk_warn_threshold", settings.risk_warn_threshold),
@@ -3332,7 +3433,7 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 "risk_mute_seconds": settings_data.get("risk_mute_seconds", settings.risk_mute_seconds),
                 "risk_quarantine_seconds": settings_data.get("risk_quarantine_seconds", settings.risk_quarantine_seconds),
             }
-            risk_decision = await moderation_engine_v2.evaluate(
+            risk_decision = await moderation_engine_v4.evaluate(
                 session,
                 chat_id=chat.id,
                 user_id=membership.user_id,
@@ -3376,19 +3477,20 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
                 await add_log(
                     session,
                     chat.id,
-                    "risk_warn_v2",
+                    "risk_warn_v4",
                     target_id=membership.user_id,
-                    reason=("; ".join(risk_decision.reasons) or "Moderation Engine 2.0")[:500],
+                    reason=("; ".join(risk_decision.reasons) or "Модерация 4.0")[:500],
                     details={"risk_score": risk_decision.score, "factors": risk_decision.factors},
                 )
                 await session.commit()
             elif risk_decision.blocks_message:
                 return await apply_automatic_violation(
-                    f"risk_{risk_decision.action}_v2",
-                    ("; ".join(risk_decision.reasons) or f"Risk {risk_decision.score}/100")[:500],
+                    f"risk_{risk_decision.action}_v4",
+                    ("; ".join(risk_decision.reasons) or f"Уровень риска {risk_decision.score}/100")[:500],
                     add_warning=True,
                     quarantine=risk_decision.action == "quarantine",
                     forced_mute_seconds=risk_decision.mute_seconds if risk_decision.action == "mute" else None,
+                    forced_ban=risk_decision.action == "ban",
                     extra_details={"risk_score": risk_decision.score, "factors": risk_decision.factors},
                 )
 
@@ -3752,14 +3854,14 @@ async def _execute_builtin_special(
             return True, f"Действий: {logs_count}. Варнов в топе: {warnings}."
         if not rows:
             return True, "Данных нет."
-        await message.answer("<b>Топ нарушителей:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'User')} — {row.warnings}" for index, row in enumerate(rows, 1)))
+        await message.answer("<b>Топ нарушителей:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'Пользователь')} — {row.warnings}" for index, row in enumerate(rows, 1)))
         return True, ""
 
     if special == "moderator_stats":
         rows = (await session.execute(select(ModerationLog.actor_id, func.count(ModerationLog.id)).where(ModerationLog.chat_id == chat.id).group_by(ModerationLog.actor_id).order_by(func.count(ModerationLog.id).desc()).limit(10))).all()
         if not rows:
             return True, "Данных нет."
-        await message.answer("<b>Модераторы:</b>\n" + "\n".join(f"{profile_link(actor or 0, 'Admin')} — {count}" for actor, count in rows))
+        await message.answer("<b>Модераторы:</b>\n" + "\n".join(f"{profile_link(actor or 0, 'Администратор')} — {count}" for actor, count in rows))
         return True, ""
 
     if special == "weekly_report":
@@ -3773,7 +3875,7 @@ async def _execute_builtin_special(
         rows = (await session.scalars(select(Membership).where(Membership.chat_id == chat.id).order_by(Membership.message_count.desc()).limit(10))).all()
         if not rows:
             return True, "Данных нет."
-        await message.answer("<b>Активность:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'User')} — {row.message_count}" for index, row in enumerate(rows, 1)))
+        await message.answer("<b>Активность:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'Пользователь')} — {row.message_count}" for index, row in enumerate(rows, 1)))
         return True, ""
 
     if special == "bot_check":
@@ -3985,7 +4087,7 @@ async def _execute_builtin_special(
         rank_labels = settings_data.get("rank_labels") or {}
         rank = rank_labels.get(str(target_id)) or member.role
         if special == "profile_summary":
-            return True, f"ID: {target_id}. Роль: {rank}. Варны: {member.warnings}. Сообщения: {member.message_count}. XP: {member.xp}."
+            return True, f"Идентификатор: {target_id}. Роль: {rank}. Предупреждения: {member.warnings}. Сообщения: {member.message_count}. Опыт: {member.xp}."
         if special == "role_summary":
             return True, f"Роль AniGuard: {rank}. Системная роль: {member.role}."
         if special == "presence_summary":
@@ -4013,7 +4115,7 @@ async def _execute_builtin_special(
         rows = (await session.scalars(select(Membership).where(Membership.chat_id == chat.id).order_by(Membership.message_count.desc()).limit(30))).all()
         if not rows:
             return True, "Участники не найдены."
-        await message.answer("<b>Участники:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'User')} — {row.role}" for index, row in enumerate(rows, 1)))
+        await message.answer("<b>Участники:</b>\n" + "\n".join(f"{index}. {profile_link(row.user_id, 'Пользователь')} — {row.role}" for index, row in enumerate(rows, 1)))
         return True, ""
 
     if special == "set_role":
@@ -4055,7 +4157,7 @@ async def _execute_builtin_special(
             raise ValueError("Укажите пользователя")
         member = await ensure_membership(session, chat.id, target_id)
         if member.message_count < 100 and member.xp < 500:
-            return True, "Недостаточно активности для повышения. Нужно 100 сообщений или 500 XP."
+            return True, "Недостаточно активности для повышения. Нужно 100 сообщений или 500 опыта."
         settings_data = await get_merged_settings(session, chat.id)
         labels = dict(settings_data.get("rank_labels") or {})
         labels[str(target_id)] = "Чунин"
@@ -4080,7 +4182,7 @@ async def _execute_builtin_special(
         values = [int(value) for value in settings_data.get("captcha_each_message_user_ids", []) if str(value).lstrip('-').isdigit()]
         if target_id not in values: values.append(target_id)
         await update_chat_settings(session, chat.id, {"captcha_each_message_user_ids": values, "captcha_enabled": True})
-        return True, "Усиленная CAPTCHA для пользователя включена."
+        return True, "Усиленная проверка новичков для пользователя включена."
 
     if special == "restrict_rate":
         if target_id is None:
@@ -4172,7 +4274,7 @@ async def try_basic_moderation_command(message: Message, chat: Chat, membership:
 
         premium = await has_premium_access(session, chat_id=chat.id, user_id=message.from_user.id)
         if bool(config.get("premium")) and not premium:
-            await message.reply("Нужен AniGuard Premium.")
+            await message.reply("Нужен AniGuard Премиум.")
             return True
 
         action = str(config.get("action") or matched_key)
@@ -4381,7 +4483,7 @@ async def try_custom_command(message: Message, chat: Chat, membership: Membershi
             return True
         premium = await has_premium_access(session, chat_id=chat.id, user_id=command.creator_id)
         if not premium:
-            await message.reply("Эта кастомная команда заморожена до продления AniGuard Premium.")
+            await message.reply("Эта кастомная команда заморожена до продления AniGuard Премиум.")
             return True
         role = await member_role(chat.id, membership.user_id)
         if not role_allows(command.required_role, role):
@@ -4504,7 +4606,7 @@ async def try_builtin_game_action(message: Message, chat: Chat, membership: Memb
             await message.reply("Команды временно недоступны.")
             return True
         if bool(command.get("premium")) and not await has_premium_access(session, chat_id=chat.id, user_id=membership.user_id):
-            await message.reply("Для этой игровой техники нужен AniGuard Premium.")
+            await message.reply("Для этой игровой техники нужен AniGuard Премиум.")
             return True
 
         target_id, target_name = await resolve_rp_target(message, remainder)
@@ -4692,7 +4794,7 @@ async def try_rp_command(message: Message, chat: Chat, membership: Membership) -
             await message.reply("Для вас временно заблокировано использование команд.")
             return True
         if command.is_premium and not await has_premium_access(session, chat_id=chat.id, user_id=command.created_by):
-            await message.reply("Эта RP-команда заморожена до продления AniGuard Premium.")
+            await message.reply("Эта ролевая команда заморожена до продления AniGuard Премиум.")
             return True
 
         membership_db = await session.scalar(
@@ -4703,16 +4805,16 @@ async def try_rp_command(message: Message, chat: Chat, membership: Membership) -
         )
         role = membership_db.role if membership_db else "member"
         if command.access == "admins" and not is_admin_role(role):
-            await message.reply("Эта RP-команда доступна только администраторам.")
+            await message.reply("Эта ролевая команда доступна только администраторам.")
             return True
         if command.access == "moderators" and not is_staff_role(role):
-            await message.reply("Эта RP-команда доступна только модераторам.")
+            await message.reply("Эта ролевая команда доступна только модераторам.")
             return True
         if command.access == "verified" and membership_db:
             joined_at = as_utc(membership_db.joined_at) or utcnow()
             verified = is_staff_role(role) or (utcnow() - joined_at >= timedelta(hours=24) and membership_db.warnings == 0)
             if not verified:
-                await message.reply("Эта RP-команда доступна только проверенным участникам.")
+                await message.reply("Эта ролевая команда доступна только проверенным участникам.")
                 return True
 
         now_mono = time.monotonic()
@@ -5057,7 +5159,7 @@ async def toggle_anti_raid(message: Message, raw: str | None) -> None:
         async with SessionFactory() as session:
             await set_security_mode(session, chat_id=message.chat.id, actor_id=message.from_user.id, kind="anti_raid", enabled=enabled, reason="Команда администратора")
             await session.commit()
-        await message.answer("🛡 Антирейд включён. CAPTCHA и карантин новичков активны." if enabled else "Антирейд отключён.")
+        await message.answer("🛡 Антирейд включён. Проверка новичков и карантин активны." if enabled else "Антирейд отключён.")
     except Exception as exc:
         await send_admin_error(message, exc)
 
@@ -5198,7 +5300,7 @@ async def chatinfo_handler(message: Message) -> None:
         await message.answer(
             "💬 <b>Информация о беседе</b>\n\n"
             f"Название: {html.escape(chat.title if chat else message.chat.title or 'Беседа')}\n"
-            f"ID: <code>{message.chat.id}</code>\n"
+            f"Идентификатор: <code>{message.chat.id}</code>\n"
             f"Участников в базе: {members}\n"
             f"Администрации: {admins}\n"
             f"Активных за неделю: {active}\n"
@@ -5235,10 +5337,29 @@ async def permissions_handler(message: Message, command: CommandObject) -> None:
 
 
 async def configure_bot() -> None:
+    # Telegram разрешает имена slash-команд только латиницей. В строгом русском
+    # интерфейсе 6.0 скрываем это меню и ведём пользователя через русские кнопки
+    # и естественные команды. Сами старые slash-команды остаются совместимыми.
+    if settings.russian_ui_strict:
+        await bot.set_my_commands([])
+        for admin_id in settings.admin_ids:
+            try:
+                await bot.set_my_commands([], scope=BotCommandScopeChat(chat_id=admin_id))
+            except Exception:
+                pass
+        if settings.webapp_url.startswith("https://"):
+            await bot.set_chat_menu_button(
+                menu_button=MenuButtonWebApp(
+                    text="AniGuard",
+                    web_app=WebAppInfo(url=settings.webapp_url),
+                )
+            )
+        return
+
     commands = [
-        BotCommand(command="panel", description="Открыть Mini App"),
+        BotCommand(command="panel", description="Открыть мини-приложение"),
         BotCommand(command="help", description="Список команд"),
-        BotCommand(command="premium", description="Купить Premium"),
+        BotCommand(command="premium", description="Купить Премиум"),
         BotCommand(command="promo", description="Активировать промокод"),
         BotCommand(command="warn", description="Предупредить пользователя"),
         BotCommand(command="unwarn", description="Снять предупреждение"),
@@ -5263,15 +5384,15 @@ async def configure_bot() -> None:
         BotCommand(command="profile", description="Профиль участника"),
         BotCommand(command="top", description="Топ участников"),
         BotCommand(command="rules", description="Правила модерации"),
-        BotCommand(command="rplist", description="RP-команды"),
+        BotCommand(command="rplist", description="ролевые команды"),
         BotCommand(command="logs", description="Журнал модерации"),
         BotCommand(command="reports", description="Открытые жалобы"),
-        BotCommand(command="antiflood", description="Антифлуд on/off"),
-        BotCommand(command="anime", description="Аниме-режим on/off"),
+        BotCommand(command="antiflood", description="Включить или выключить антифлуд"),
+        BotCommand(command="anime", description="Включить или выключить аниме-режим"),
         BotCommand(command="caseinfo", description="Открыть дело модерации"),
         BotCommand(command="cases", description="Список дел"),
         BotCommand(command="closecase", description="Закрыть дело"),
-        BotCommand(command="antiraid", description="Антирейд on/off"),
+        BotCommand(command="antiraid", description="Включить или выключить антирейд"),
         BotCommand(command="emergency", description="Экстренный режим"),
         BotCommand(command="shift", description="Назначить смену"),
         BotCommand(command="weekly_report", description="Отчёт за неделю"),

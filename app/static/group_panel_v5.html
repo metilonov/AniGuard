@@ -264,7 +264,7 @@ svg { display: block; width: 24px; height: 24px; fill: none; stroke: currentColo
 }
 .action b { display: block; width: 100%; margin-top: 11px; line-height: 1.2; }
 .action small { display: block; width: 100%; margin-top: 5px; color: var(--hint); line-height: 1.35; }
-.action.premium::after { content: "PREMIUM"; margin-top: 9px; padding: 3px 6px; border-radius: 7px; color: var(--premium-text); background: var(--premium-bg); font-size: 9px; font-weight: 800; letter-spacing: .04em; }
+.action.premium::after { content: "ПРЕМИУМ"; margin-top: 9px; padding: 3px 6px; border-radius: 7px; color: var(--premium-text); background: var(--premium-bg); font-size: 9px; font-weight: 800; letter-spacing: .04em; }
 .action:active, .telegram-row:active, .profile-action:active, .list-card button:active, .pressable:active { transform: scale(.98); background-color: var(--pressed); }
 
 .icon-box, .section-icon, .row-icon, .premium-hero-icon {
@@ -541,7 +541,7 @@ textarea.control { min-height: 88px; resize: vertical; }
   *, *::before, *::after { scroll-behavior: auto !important; transition: none !important; animation: none !important; }
 }
 
-/* Extended connected Mini App screens. */
+/* Extended connected мини-приложение screens. */
 .command-editor-heading { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:4px 2px 10px; }
 .command-editor-heading h2 { margin:0; font-size:18px; }
 .moderation-toolbar { display:flex; justify-content:flex-end; margin:0 2px 12px; }
@@ -1102,7 +1102,7 @@ html[data-theme="dark"] {
     <div id="empty-state" class="empty-state hidden">
       <span class="section-icon"><svg><use href="#i-shield-check"></use></svg></span>
       <h1>Нет доступных групп</h1>
-      <p>Добавьте AniGuard администратором в группу, отправьте <code>/panel</code> и откройте Mini App повторно.</p>
+      <p>Добавьте AniGuard администратором в группу и откройте мини-приложение повторно из сообщения бота.</p>
     </div>
 
     <div id="workspace" class="workspace hidden">
@@ -1114,9 +1114,9 @@ html[data-theme="dark"] {
         <button class="nav" data-view="custom"><svg><use href="#i-spark"></use></svg><span>Кастомные команды</span></button>
         <button class="nav" data-view="game"><svg><use href="#i-gamepad"></use></svg><span>Игровые команды</span></button>
         <button class="nav" data-view="reports"><svg><use href="#i-flag"></use></svg><span>Жалобы</span></button>
-        <button class="nav" data-view="rp"><svg><use href="#i-chat"></use></svg><span>RP-команды</span></button>
+        <button class="nav" data-view="rp"><svg><use href="#i-chat"></use></svg><span>Ролевые команды</span></button>
         <button class="nav" data-view="settings"><svg><use href="#i-gear"></use></svg><span>Настройки</span></button>
-        <button class="nav" data-view="premium"><svg><use href="#i-diamond"></use></svg><span>Premium</span></button>
+        <button class="nav" data-view="premium"><svg><use href="#i-diamond"></use></svg><span>Премиум</span></button>
         <button class="nav bot-admin-only hidden" data-view="admin"><svg><use href="#i-admin"></use></svg><span>Админ-панель</span></button>
       </aside>
 
@@ -1124,7 +1124,7 @@ html[data-theme="dark"] {
         <section class="view" data-panel="overview">
           <article class="hero-card">
             <div>
-              <span class="eyebrow">ANIGUARD PROTECTION</span>
+              <span class="eyebrow">ЗАЩИТА ANIGUARD</span>
               <h1 id="overview-chat-title">Защита работает</h1>
               <p id="overview-chat-subtitle" class="hidden"></p>
             </div>
@@ -1136,11 +1136,11 @@ html[data-theme="dark"] {
           <div class="section-heading"><div><h2>Быстрые действия</h2><p>Выполняются в выбранной группе</p></div><button class="link-button nav" data-view="commands" type="button">Все команды</button></div>
           <div id="quick-actions" class="action-grid"></div>
 
-          <div class="section-heading"><div><h2>Управление группой</h2><p>Основные разделы Mini App</p></div></div>
+          <div class="section-heading"><div><h2>Управление группой</h2><p>Основные разделы мини-приложение</p></div></div>
           <div class="telegram-list">
             <button class="telegram-row nav pressable" data-view="moderation" type="button"><span class="row-icon"><svg><use href="#i-filter"></use></svg></span><span class="row-copy"><b>Автомодерация</b><small>Фильтры, защита и автоматические наказания</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
             <button class="telegram-row nav pressable" data-view="members" type="button"><span class="row-icon"><svg><use href="#i-users"></use></svg></span><span class="row-copy"><b>Участники и роли</b><small>Поиск, история и права модераторов</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-            <button class="telegram-row nav pressable" data-view="custom" type="button"><span class="row-icon"><svg><use href="#i-spark"></use></svg></span><span class="row-copy"><b>Кастомные команды</b><small>Premium-конструктор команд модерации</small></span><span class="premium-chip">PREMIUM</span></button>
+            <button class="telegram-row nav pressable" data-view="custom" type="button"><span class="row-icon"><svg><use href="#i-spark"></use></svg></span><span class="row-copy"><b>Кастомные команды</b><small>Премиум-конструктор команд модерации</small></span><span class="premium-chip">ПРЕМИУМ</span></button>
             <button class="telegram-row nav pressable" data-view="group-profile" type="button"><span class="row-icon"><svg><use href="#i-id"></use></svg></span><span class="row-copy"><b>Профиль группы</b><small>Информация и быстрые настройки</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
           </div>
 
@@ -1150,21 +1150,21 @@ html[data-theme="dark"] {
 
         <section class="view hidden" data-panel="commands">
           <div class="view-header"><div><h1>Команды модерации</h1></div><input id="command-search" class="control compact" type="search" placeholder="Найти команду"></div>
-          <div class="command-editor-heading"><h2>Основные команды</h2><span id="basic-editor-status" class="premium-chip">РЕДАКТОР PREMIUM</span></div>
+          <div class="command-editor-heading"><h2>Основные команды</h2><span id="basic-editor-status" class="premium-chip">РЕДАКТОР ПРЕМИУМ</span></div>
           <div id="basic-commands-list" class="telegram-list"></div>
-          <div class="section-heading"><div><h2>Дополнительные действия</h2><p>Запускаются через форму Mini App</p></div></div>
+          <div class="section-heading"><div><h2>Дополнительные действия</h2><p>Запускаются через форму мини-приложение</p></div></div>
           <div id="regular-actions" class="action-grid wide"></div>
         </section>
 
         <section class="view hidden" data-panel="moderation">
-          <div class="moderation-toolbar"><span id="moderation-premium-state" class="status-pill">Проверка Premium…</span></div>
+          <div class="moderation-toolbar"><span id="moderation-premium-state" class="status-pill">Проверка Премиум…</span></div>
           <div id="automod-sections" class="automod-sections"></div>
           <div class="section-heading"><div><h2>Пользовательские правила</h2><p>Дополнительные условия и действия</p></div></div>
           <article class="card form-grid">
             <label>Название<input id="rule-name" class="control" value="Защита новичков"></label>
             <label>Условие<select id="rule-condition" class="control"><option value="newbie_link">Новичок отправил ссылку</option><option value="flood">Флуд</option><option value="blocked_word">Запрещённое слово</option><option value="mass_mentions">Массовые упоминания</option></select></label>
             <label>Действие<select id="rule-action" class="control"><option value="delete_warn">Удалить и предупредить</option><option value="mute">Удалить и выдать мут</option><option value="quarantine">Карантин</option><option value="notify">Уведомить</option></select></label>
-            <label class="switch-line"><input id="rule-premium" type="checkbox"><span>Premium-правило</span></label>
+            <label class="switch-line"><input id="rule-premium" type="checkbox"><span>Премиум-правило</span></label>
             <button id="create-rule" class="primary button-row full" type="button"><svg><use href="#i-plus"></use></svg>Создать правило</button>
           </article>
           <div id="rules-list" class="list spaced"></div>
@@ -1178,7 +1178,7 @@ html[data-theme="dark"] {
               </div>
               <div class="user-account-identity">
                 <h1 id="account-user-name" class="account-user-name regular">Пользователь</h1>
-                <p id="account-user-id">ID аккаунта: —</p>
+                <p id="account-user-id">Идентификатор аккаунта: —</p>
                 <p id="account-user-age">Вы с нами уже сегодня</p>
                 <span id="account-user-status" class="account-status-chip">Обычный аккаунт</span>
               </div>
@@ -1257,27 +1257,27 @@ html[data-theme="dark"] {
           <div class="section-heading"><div><h2>Все разделы</h2><p>Переход к расширенным возможностям</p></div></div>
           <div class="telegram-list">
             <button class="telegram-row nav pressable" data-view="reports" type="button"><span class="row-icon"><svg><use href="#i-flag"></use></svg></span><span class="row-copy"><b>Жалобы</b><small>Рассмотрение обращений пользователей</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-            <button class="telegram-row nav pressable" data-view="game" type="button"><span class="row-icon"><svg><use href="#i-gamepad"></use></svg></span><span class="row-copy"><b>Игровые команды</b><small>XP, AniCoin и награды</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-            <button class="telegram-row nav pressable" data-view="rp" type="button"><span class="row-icon"><svg><use href="#i-chat"></use></svg></span><span class="row-copy"><b>RP-команды</b><small>Ролевые действия участников</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-            <button class="telegram-row nav pressable" data-view="premium" type="button"><span class="row-icon"><svg><use href="#i-diamond"></use></svg></span><span class="row-copy"><b>AniGuard Premium</b><small>Расширенная защита и конструкторы</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-            <button class="telegram-row nav bot-admin-only hidden pressable" data-view="admin" type="button"><span class="row-icon"><svg><use href="#i-admin"></use></svg></span><span class="row-copy"><b>Глобальная админ-панель</b><small>Premium, блокировки и управление ботом</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
+            <button class="telegram-row nav pressable" data-view="game" type="button"><span class="row-icon"><svg><use href="#i-gamepad"></use></svg></span><span class="row-copy"><b>Игровые команды</b><small>Опыт, AniCoin и награды</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
+            <button class="telegram-row nav pressable" data-view="rp" type="button"><span class="row-icon"><svg><use href="#i-chat"></use></svg></span><span class="row-copy"><b>Ролевые команды</b><small>Ролевые действия участников</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
+            <button class="telegram-row nav pressable" data-view="premium" type="button"><span class="row-icon"><svg><use href="#i-diamond"></use></svg></span><span class="row-copy"><b>AniGuard Премиум</b><small>Расширенная защита и конструкторы</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
+            <button class="telegram-row nav bot-admin-only hidden pressable" data-view="admin" type="button"><span class="row-icon"><svg><use href="#i-admin"></use></svg></span><span class="row-copy"><b>Глобальная админ-панель</b><small>Премиум, блокировки и управление ботом</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
           </div>
         </section>
 
         <section class="view hidden" data-panel="members">
-          <div class="view-header"><div><h1>Участники</h1><p id="members-count">Загрузка списка…</p></div><input id="members-search" class="control compact" type="search" placeholder="Имя, ID или @username"></div>
+          <div class="view-header"><div><h1>Участники</h1><p id="members-count">Загрузка списка…</p></div><input id="members-search" class="control compact" type="search" placeholder="Имя, идентификатор или имя пользователя"></div>
           <div class="members-table-wrap"><div class="members-table-head"><span>Участник</span><span>Действия</span></div><div id="members-list" class="members-table"></div></div>
         </section>
 
         <section class="view hidden" data-panel="custom">
-          <div class="view-header"><div><h1>Кастомные команды</h1><p>Premium-конструктор команд модерации</p></div><span class="premium-chip">PREMIUM</span></div>
+          <div class="view-header"><div><h1>Кастомные команды</h1><p>Премиум-конструктор команд модерации</p></div><span class="premium-chip">ПРЕМИУМ</span></div>
           <article class="card form-grid">
             <label>Название<input id="custom-name" class="control" value="Цукиёми"></label>
             <label>Триггер<input id="custom-trigger" class="control" value="цукиёми"></label>
             <label>Действие<select id="custom-action" class="control"><option value="mute">Мут</option><option value="ban">Бан</option><option value="kick">Исключить</option><option value="warn">Предупреждение</option><option value="quarantine">Карантин</option><option value="restrict_media">Запрет медиа</option><option value="restrict_links">Запрет ссылок</option><option value="restrict_commands">Блокировка команд</option></select></label>
             <label>Срок по умолчанию<input id="custom-duration" class="control" value="10 минут" placeholder="10 минут или навсегда"></label>
             <label>Кто использует<select id="custom-role" class="control"><option value="admins">Администраторы</option><option value="moderators">Администраторы и модераторы</option></select></label>
-            <label>Выбор цели<select id="custom-target" class="control"><option value="reply_or_username">Ответ или @username</option><option value="reply">Только ответом</option></select></label>
+            <label>Выбор цели<select id="custom-target" class="control"><option value="reply_or_username">Ответ или имя пользователя</option><option value="reply">Только ответом</option></select></label>
             <label class="full">Ответ бота<textarea id="custom-template" class="control" rows="4">{admin} использовал {command} на {user}.
 
 Срок: {duration}
@@ -1291,15 +1291,15 @@ html[data-theme="dark"] {
         </section>
 
         <section class="view hidden" data-panel="game">
-          <div class="view-header"><div><h1>Игровые команды</h1><p>Команды, награды XP и AniCoin</p></div></div>
+          <div class="view-header"><div><h1>Игровые команды</h1><p>Команды, награды Опыт и AniCoin</p></div></div>
           <article class="card form-grid">
             <label>Название<input id="game-name" class="control" value="Ежедневная награда"></label>
             <label>Триггер<input id="game-trigger" class="control" value="награда"></label>
             <label>Тип<select id="game-type" class="control"><option value="text">Текстовая</option><option value="random">Случайный ответ</option><option value="reward">Награда</option></select></label>
             <label>Доступ<select id="game-access" class="control"><option value="all">Все</option><option value="verified">Проверенные</option><option value="moderators">Модераторы</option><option value="admins">Администраторы</option></select></label>
-            <label class="full">Ответ<textarea id="game-template" class="control" rows="3">{user} получил {coins} AniCoin и {xp} XP.</textarea></label>
+            <label class="full">Ответ<textarea id="game-template" class="control" rows="3">{user} получил {coins} AniCoin и {xp} Опыт.</textarea></label>
             <label class="full">Дополнительные ответы<textarea id="game-variants" class="control" rows="3" placeholder="Каждый вариант с новой строки"></textarea></label>
-            <label>Награда XP<input id="game-xp" class="control" type="number" min="0" value="10"></label>
+            <label>Награда Опыт<input id="game-xp" class="control" type="number" min="0" value="10"></label>
             <label>Награда AniCoin<input id="game-coins" class="control" type="number" min="0" value="5"></label>
             <label>Кулдаун, секунд<input id="game-cooldown" class="control" type="number" min="0" value="86400"></label>
             <button id="create-game" class="primary button-row full" type="button"><svg><use href="#i-plus"></use></svg>Добавить игровую команду</button>
@@ -1311,13 +1311,13 @@ html[data-theme="dark"] {
         <section class="view hidden" data-panel="logs"><div class="view-header"><div><h1>Журнал действий</h1><p>История модерации выбранной группы</p></div></div><div id="full-logs" class="list spaced"></div></section>
 
         <section class="view hidden" data-panel="rp">
-          <div class="view-header"><div><h1>RP-команды</h1><p>Ролевые действия без наказаний</p></div></div>
+          <div class="view-header"><div><h1>Ролевые команды</h1><p>Ролевые действия без наказаний</p></div></div>
           <article class="card form-grid">
             <label>Команда<input id="rp-name" class="control" value="ударить"></label><label>Псевдонимы<input id="rp-aliases" class="control" placeholder="ударил, врезать"></label>
             <label class="full">Основной ответ<textarea id="rp-template" class="control" rows="3">{actor} ударил {target}</textarea></label><label class="full">Дополнительные ответы<textarea id="rp-variants" class="control" rows="3"></textarea></label>
             <label>Кулдаун<input id="rp-cooldown" class="control" type="number" value="5"></label><label>Доступ<select id="rp-access" class="control"><option value="all">Все</option><option value="verified">Проверенные</option><option value="moderators">Модераторы</option><option value="admins">Администраторы</option></select></label>
-            <label>XP<input id="rp-xp" class="control" type="number" value="0"></label><label>AniCoin<input id="rp-coins" class="control" type="number" value="0"></label><label class="switch-line"><input id="rp-premium" type="checkbox"><span>Premium-команда</span></label>
-            <button id="create-rp" class="primary button-row full" type="button"><svg><use href="#i-plus"></use></svg>Добавить RP-команду</button>
+            <label>Опыт<input id="rp-xp" class="control" type="number" value="0"></label><label>AniCoin<input id="rp-coins" class="control" type="number" value="0"></label><label class="switch-line"><input id="rp-premium" type="checkbox"><span>Премиум-команда</span></label>
+            <button id="create-rp" class="primary button-row full" type="button"><svg><use href="#i-plus"></use></svg>Добавить ролевую команду</button>
           </article><div id="rp-list" class="list spaced"></div>
         </section>
 
@@ -1327,18 +1327,18 @@ html[data-theme="dark"] {
         </section>
 
         <section class="view hidden" data-panel="premium">
-          <div class="premium-hero"><span class="premium-hero-icon"><svg><use href="#i-diamond"></use></svg></span><div><span class="premium-chip">ANIGUARD PREMIUM</span><h1>Расширенная защита</h1><p id="premium-status">Выберите период</p></div></div>
+          <div class="premium-hero"><span class="premium-hero-icon"><svg><use href="#i-diamond"></use></svg></span><div><span class="premium-chip">ANIGUARD ПРЕМИУМ</span><h1>Расширенная защита</h1><p id="premium-status">Выберите период</p></div></div>
           <div id="premium-details" class="premium-details"></div>
           <div id="plans-list" class="plans"></div>
-          <article class="card"><h2>Возможности Premium</h2><div id="premium-features" class="feature-grid"></div></article>
+          <article class="card"><h2>Возможности Премиум</h2><div id="premium-features" class="feature-grid"></div></article>
         </section>
 
         <section class="view hidden" data-panel="admin">
-          <div class="view-header"><div><h1>Глобальная админ-панель</h1><p>Доступна только ID из ADMIN_IDS</p></div></div>
+          <div class="view-header"><div><h1>Глобальная админ-панель</h1><p>Доступна только идентификатор из ADMIN_IDS</p></div></div>
           <div id="admin-metrics" class="metrics"></div>
           <article class="card form-grid compact-form">
             <label>Тип<select id="admin-entity-type" class="control"><option value="user">Пользователи</option><option value="chat">Группы</option></select></label>
-            <label>Поиск<input id="admin-search" class="control" placeholder="ID, имя или username"></label>
+            <label>Поиск<input id="admin-search" class="control" placeholder="идентификатор, имя или имя пользователя"></label>
             <button id="admin-search-button" class="primary button-row full" type="button">Найти</button>
           </article>
           <div id="admin-entities" class="list spaced"></div>
@@ -1361,7 +1361,7 @@ html[data-theme="dark"] {
 
   <dialog id="user-action-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2 id="user-action-title">Раздел аккаунта</h2><p id="user-action-subtitle">AniGuard</p></div><button id="close-user-action-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><div id="user-action-content"></div></div></dialog>
 
-  <dialog id="premium-dialog" class="sheet-dialog"><div class="sheet compact-sheet"><div class="sheet-handle"></div><span class="premium-hero-icon small"><svg><use href="#i-diamond"></use></svg></span><h2>Нужен AniGuard Premium</h2><p id="premium-dialog-text">Эта функция доступна только с Premium.</p><button id="premium-dialog-open" class="primary" type="button">Посмотреть Premium</button><button id="premium-dialog-close" class="secondary" type="button">Закрыть</button></div></dialog>
+  <dialog id="premium-dialog" class="sheet-dialog"><div class="sheet compact-sheet"><div class="sheet-handle"></div><span class="premium-hero-icon small"><svg><use href="#i-diamond"></use></svg></span><h2>Нужен AniGuard Премиум</h2><p id="premium-dialog-text">Эта функция доступна только с Премиум.</p><button id="premium-dialog-open" class="primary" type="button">Посмотреть Премиум</button><button id="premium-dialog-close" class="secondary" type="button">Закрыть</button></div></dialog>
 
   <dialog id="action-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div class="section-title"><span id="action-icon" class="section-icon"><svg><use href="#i-command-panel"></use></svg></span><div><h2 id="action-title">Команда</h2><p id="action-description"></p></div></div><button id="close-action" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label id="action-target-row">Пользователь<select id="action-target" class="control"></select></label><label id="action-duration-row">Срок<input id="action-duration" class="control" placeholder="Пусто — срок из настроек; например: 30 минут или навсегда"></label><label id="action-amount-row" class="hidden">Количество<input id="action-amount" class="control" type="number" min="1" max="1000" value="25"></label><label>Причина<textarea id="action-reason" class="control" rows="3"></textarea></label><button id="execute-action" class="primary" type="button">Выполнить</button></div></dialog>
 
@@ -1373,9 +1373,9 @@ html[data-theme="dark"] {
 
   <dialog id="rules-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2>Правила группы</h2><p>Каждое правило вводится с новой строки</p></div><button id="close-rules-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label>Правила<textarea id="group-rules-text" class="control" rows="10"></textarea></label><div id="group-rules-preview" class="rules-preview"></div><button id="save-group-rules" class="primary" type="button">Сохранить правила</button></div></dialog>
 
-  <dialog id="welcome-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2>Приветственное сообщение</h2><p>Отправляется новому участнику после CAPTCHA</p></div><button id="close-welcome-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label class="switch-line"><input id="welcome-enabled" type="checkbox"><span>Отправлять приветствие</span></label><label class="switch-line"><input id="welcome-after-captcha" type="checkbox"><span>Отправлять после успешной CAPTCHA</span></label><label>Текст<textarea id="welcome-text" class="control" rows="6"></textarea></label><p class="muted">Переменные: {user}, {group}, {rules}, {members}.</p><label>Фотография<input id="welcome-photo" class="control" type="file" accept="image/png,image/jpeg,image/webp"></label><img id="welcome-photo-preview" class="welcome-photo hidden" alt="Фотография приветствия"><div class="dialog-buttons"><button id="upload-welcome-photo" class="secondary" type="button">Загрузить фото</button><button id="delete-welcome-photo" class="danger" type="button">Удалить фото</button></div><button id="save-welcome" class="primary" type="button">Сохранить приветствие</button></div></dialog>
+  <dialog id="welcome-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2>Приветственное сообщение</h2><p>Отправляется новому участнику после проверка новичков</p></div><button id="close-welcome-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label class="switch-line"><input id="welcome-enabled" type="checkbox"><span>Отправлять приветствие</span></label><label class="switch-line"><input id="welcome-after-captcha" type="checkbox"><span>Отправлять после успешной проверка новичков</span></label><label>Текст<textarea id="welcome-text" class="control" rows="6"></textarea></label><p class="muted">Переменные: {user}, {group}, {rules}, {members}.</p><label>Фотография<input id="welcome-photo" class="control" type="file" accept="image/png,image/jpeg,image/webp"></label><img id="welcome-photo-preview" class="welcome-photo hidden" alt="Фотография приветствия"><div class="dialog-buttons"><button id="upload-welcome-photo" class="secondary" type="button">Загрузить фото</button><button id="delete-welcome-photo" class="danger" type="button">Удалить фото</button></div><button id="save-welcome" class="primary" type="button">Сохранить приветствие</button></div></dialog>
 
-  <dialog id="captcha-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2>CAPTCHA новых участников</h2><p>Смысловая картинка и клавиатура 3×3</p></div><button id="close-captcha-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label class="switch-line"><input id="captcha-enabled" type="checkbox"><span>Проверять новых участников</span></label><div class="form-grid"><label>Время на ответ<select id="captcha-timeout" class="control"><option value="30">30 секунд</option><option value="60">60 секунд</option><option value="120">2 минуты</option><option value="300">5 минут</option></select></label><label>Попытки<select id="captcha-attempts" class="control"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></label><label>При провале<select id="captcha-failure" class="control"><option value="kick">Удалить</option><option value="ban">Заблокировать</option><option value="quarantine">Оставить в карантине</option><option value="notify">Уведомить модераторов</option></select></label><label>Набор картинок<select id="captcha-image-set" class="control"><option value="random">Случайный</option><option value="nature">Природа</option><option value="food">Еда</option><option value="objects">Предметы</option></select></label><label class="full">Сообщение<textarea id="captcha-message" class="control" rows="4"></textarea></label></div><button id="preview-captcha" class="secondary" type="button">Проверить CAPTCHA</button><div id="captcha-preview" class="captcha-preview hidden"><img id="captcha-preview-image" alt="Изображение CAPTCHA"><p>Выберите смайл, который соответствует изображению</p><div id="captcha-options" class="captcha-options"></div><p id="captcha-result" class="muted"></p></div><button id="save-captcha" class="primary" type="button">Сохранить CAPTCHA</button></div></dialog>
+  <dialog id="captcha-dialog" class="sheet-dialog"><div class="sheet"><div class="sheet-handle"></div><div class="dialog-head"><div><h2>проверка новичков новых участников</h2><p>Смысловая картинка и клавиатура 3×3</p></div><button id="close-captcha-dialog" class="icon-button" type="button"><svg><use href="#i-close"></use></svg></button></div><label class="switch-line"><input id="captcha-enabled" type="checkbox"><span>Проверять новых участников</span></label><div class="form-grid"><label>Время на ответ<select id="captcha-timeout" class="control"><option value="30">30 секунд</option><option value="60">60 секунд</option><option value="120">2 минуты</option><option value="300">5 минут</option></select></label><label>Попытки<select id="captcha-attempts" class="control"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="5">5</option></select></label><label>При провале<select id="captcha-failure" class="control"><option value="kick">Удалить</option><option value="ban">Заблокировать</option><option value="quarantine">Оставить в карантине</option><option value="notify">Уведомить модераторов</option></select></label><label>Набор картинок<select id="captcha-image-set" class="control"><option value="random">Случайный</option><option value="nature">Природа</option><option value="food">Еда</option><option value="objects">Предметы</option></select></label><label class="full">Сообщение<textarea id="captcha-message" class="control" rows="4"></textarea></label></div><button id="preview-captcha" class="secondary" type="button">Проверить проверка новичков</button><div id="captcha-preview" class="captcha-preview hidden"><img id="captcha-preview-image" alt="Изображение проверка новичков"><p>Выберите смайл, который соответствует изображению</p><div id="captcha-options" class="captcha-options"></div><p id="captcha-result" class="muted"></p></div><button id="save-captcha" class="primary" type="button">Сохранить проверка новичков</button></div></dialog>
 
   <script>
 
@@ -1479,7 +1479,7 @@ html[data-theme="dark"] {
     logs: [
       {id:1,action:'Фильтр ссылок',reason:'Удалено приглашение в сторонний чат',target_id:983214567,created_at:iso(0,-2)},
       {id:2,action:'Предупреждение',reason:'Повторное сообщение',target_id:983214567,created_at:iso(0,-5)},
-      {id:3,action:'CAPTCHA',reason:'Новый участник успешно прошёл проверку',target_id:983214567,created_at:iso(-1,0)}
+      {id:3,action:'проверка новичков',reason:'Новый участник успешно прошёл проверку',target_id:983214567,created_at:iso(-1,0)}
     ],
     reports: [
       {id:27,target_id:983214567,reason:'Навязчивая реклама в сообщениях',created_at:iso(0,-3)}
@@ -1509,10 +1509,10 @@ html[data-theme="dark"] {
     welcome:{enabled:true,after_captcha:true,text:'Добро пожаловать, {user}, в группу {group}! Ознакомьтесь с правилами: {rules}',photo_name:null,photo_url:null},
     captcha:{enabled:true,timeout_seconds:60,attempts:3,failure_action:'kick',image_set:'random',message:'Подтвердите, что вы человек.'},
     plans:[
-      {code:'month',title:'Premium 30 дней',badge:'Популярно',stars:399,days:30,description:'Полный доступ к Premium-функциям на месяц.'},
-      {code:'season',title:'Premium 90 дней',badge:'Выгодно',stars:999,days:90,description:'Три месяца расширенной защиты.'}
+      {code:'month',title:'Премиум 30 дней',badge:'Популярно',stars:399,days:30,description:'Полный доступ к Премиум-функциям на месяц.'},
+      {code:'season',title:'Премиум 90 дней',badge:'Выгодно',stars:999,days:90,description:'Три месяца расширенной защиты.'}
     ],
-    premium:{active:true,source:'owner',until:iso(53),lifetime:false,remaining_seconds:53*86400,owner:{id:741852963,first_name:'Дмитрий',last_name:'Морозов',full_name:'Дмитрий Морозов',username:'metilonov'},features:['Умный антиспам','Антифишинг','Редактор основных команд','Карантин Pro','Расширенная CAPTCHA','Premium для групп владельца']}
+    premium:{active:true,source:'owner',until:iso(53),lifetime:false,remaining_seconds:53*86400,owner:{id:741852963,first_name:'Дмитрий',last_name:'Морозов',full_name:'Дмитрий Морозов',username:'metilonov'},features:['Умный антиспам','Антифишинг','Редактор основных команд','Карантин Pro','Расширенная проверка новичков','Премиум для групп владельца']}
   };
 
   function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'Content-Type':'application/json'}})}
@@ -1626,7 +1626,7 @@ html[data-theme="dark"] {
       {key:'long_message_filter_enabled',type:'switch',label:'Длинные сообщения',description:'Удаляет текст длиннее заданного лимита',icon:'i-message-star'},
       {key:'emoji_flood_enabled',type:'switch',label:'Эмодзи-флуд',description:'Контролирует количество обычных эмодзи',icon:'i-emoji'},
       {key:'hashtag_flood_enabled',type:'switch',label:'Хэштег-флуд',description:'Ограничивает массовые хэштеги',icon:'i-at'},
-      {key:'mass_mentions_enabled',type:'switch',label:'Массовые упоминания',description:'Блокирует спам через @username',icon:'i-users'},
+      {key:'mass_mentions_enabled',type:'switch',label:'Массовые упоминания',description:'Блокирует спам через массовые упоминания',icon:'i-users'},
       {key:'command_flood_enabled',type:'switch',label:'Флуд командами',description:'Контролирует частые вызовы команд бота',icon:'i-command-panel'},
     ]},
     {id:'text-content',title:'Текст и содержимое',icon:'i-document',keywords:'капс слова символы правки обход спам алфавит финансы розыгрыш',automod:true,fields:[
@@ -1658,7 +1658,7 @@ html[data-theme="dark"] {
       {key:'media_duplicate_filter_enabled',type:'switch',label:'Повтор одинакового медиа',description:'Находит повторную отправку одного файла',icon:'i-copy',premium:true},
       {key:'poll_filter_enabled',type:'switch',label:'Опросы',description:'Ограничивает создание опросов',icon:'i-activity'},
       {key:'game_filter_enabled',type:'switch',label:'Встроенные игры',description:'Контролирует игровые сообщения Telegram',icon:'i-gamepad'},
-      {key:'custom_emoji_flood_enabled',type:'switch',label:'Кастомные эмодзи',description:'Ограничивает Premium-эмодзи в сообщении',icon:'i-emoji',premium:true},
+      {key:'custom_emoji_flood_enabled',type:'switch',label:'Кастомные эмодзи',description:'Ограничивает Премиум-эмодзи в сообщении',icon:'i-emoji',premium:true},
     ]},
     {id:'sources',title:'Источники сообщений',icon:'i-forward',keywords:'пересылки каналы координированный спам',automod:true,fields:[
       {key:'forward_filter_enabled',type:'switch',label:'Пересланные сообщения',description:'Контролирует пересылки из других чатов',icon:'i-forward'},
@@ -1666,7 +1666,7 @@ html[data-theme="dark"] {
       {key:'coordinated_spam_enabled',type:'switch',label:'Координированный спам',description:'Находит одинаковые действия нескольких аккаунтов',icon:'i-users',premium:true},
     ]},
     {id:'newcomers',title:'Новые участники',icon:'i-captcha',keywords:'капча рейд аккаунт профиль карантин медиа новичков',automod:true,fields:[
-      {key:'captcha_enabled',type:'switch',label:'Автоматическая CAPTCHA',description:'Смысловая картинка и 3×3 кнопки',icon:'i-captcha'},
+      {key:'captcha_enabled',type:'switch',label:'Автоматическая проверка новичков',description:'Смысловая картинка и 3×3 кнопки',icon:'i-captcha'},
       {key:'account_risk_filter_enabled',type:'switch',label:'Риск аккаунта',description:'Проверяет базовые признаки нового профиля',icon:'i-id',premium:true},
       {key:'suspicious_profile_filter_enabled',type:'switch',label:'Подозрительные профили',description:'Анализирует поведение новичка',icon:'i-suspicious',premium:true},
       {key:'auto_quarantine_enabled',type:'switch',label:'Автокарантин',description:'Ограничивает подозрительных новичков',icon:'i-quarantine',premium:true},
@@ -1708,10 +1708,10 @@ html[data-theme="dark"] {
       {key:'symbol_replacement_check',type:'switch',label:'Учитывать замену букв символами'},
     ]},
     {id:'game',title:'Игровые функции',icon:'i-gamepad',keywords:'игра опыт монеты ранги rp',fields:[
-      {key:'rp_enabled',type:'switch',label:'Включить RP-команды'},
-      {key:'ranks_enabled',type:'switch',label:'Включить XP и ранги'},
+      {key:'rp_enabled',type:'switch',label:'Включить Ролевые команды'},
+      {key:'ranks_enabled',type:'switch',label:'Включить Опыт и ранги'},
       {key:'economy_enabled',type:'switch',label:'Включить AniCoin'},
-      {key:'xp_per_message',type:'number',label:'XP за сообщение',min:0,max:100},
+      {key:'xp_per_message',type:'number',label:'Опыт за сообщение',min:0,max:100},
       {key:'coins_per_message',type:'number',label:'AniCoin за сообщение',min:0,max:100},
     ]},
   ];
@@ -1817,7 +1817,7 @@ html[data-theme="dark"] {
       applyTelegramChrome();
       bindEvents();
       state.user = await api('/api/me');
-      $('#user-line').textContent = `${state.user.username ? '@' + state.user.username : state.user.first_name}${state.user.premium ? ' · Premium' : ''}`;
+      $('#user-line').textContent = `${state.user.username ? '@' + state.user.username : state.user.first_name}${state.user.premium ? ' · Премиум' : ''}`;
       renderUserProfile();
       if (state.user.blocked && !state.user.is_bot_admin) throw new Error(state.user.block_reason || 'Доступ к AniGuard заблокирован');
       if (state.user.is_bot_admin) $$('.bot-admin-only').forEach(node => node.classList.remove('hidden'));
@@ -1844,7 +1844,7 @@ html[data-theme="dark"] {
       }
     } catch (error) {
       $('#empty-state').classList.remove('hidden');
-      $('#empty-state h1').textContent = 'Не удалось открыть Mini App';
+      $('#empty-state h1').textContent = 'Не удалось открыть мини-приложение';
       $('#empty-state p').textContent = error.message;
       notify(error.message, true);
     }
@@ -1870,14 +1870,14 @@ html[data-theme="dark"] {
 
   function renderChatSelect() {
     $('#chat-select').innerHTML = state.chats.length
-      ? state.chats.map(chat => `<option value="${chat.id}">${escapeHtml(chat.title)}${chat.premium ? ' · Premium' : ''}</option>`).join('')
+      ? state.chats.map(chat => `<option value="${chat.id}">${escapeHtml(chat.title)}${chat.premium ? ' · Премиум' : ''}</option>`).join('')
       : '<option>Нет бесед</option>';
     const options = $('#group-options');
     if (options) {
       options.innerHTML = state.chats.length ? state.chats.map(chat => `
         <button class="group-option pressable" type="button" data-chat-id="${chat.id}">
           ${chatAvatarHtml(chat)}
-          <span><b>${escapeHtml(chat.title)}</b><small>${chat.username ? '@' + escapeHtml(chat.username) + ' · ' : ''}${chat.premium ? 'Premium активен' : 'Обычный доступ'}</small></span>
+          <span><b>${escapeHtml(chat.title)}</b><small>${chat.username ? '@' + escapeHtml(chat.username) + ' · ' : ''}${chat.premium ? 'Премиум активен' : 'Обычный доступ'}</small></span>
           <span class="check">${chat.id === state.chatId ? '✓' : ''}</span>
         </button>`).join('') : '<p class="muted">Доступных групп нет.</p>';
     }
@@ -1886,7 +1886,7 @@ html[data-theme="dark"] {
       setChatAvatar($('#current-chat-avatar'), chat);
       $('#current-chat-name').textContent = chat.title;
       const members = state.profile?.members ?? state.dashboard?.metrics?.members;
-      $('#current-chat-meta').textContent = `${members ?? '—'} участников${premiumAvailable() ? ' · Premium' : ''}`;
+      $('#current-chat-meta').textContent = `${members ?? '—'} участников${premiumAvailable() ? ' · Премиум' : ''}`;
       $('#overview-chat-title').textContent = chat.title;
       $('#overview-chat-subtitle').textContent = '';
     }
@@ -1941,8 +1941,8 @@ html[data-theme="dark"] {
       renderGame(game);
       renderSettingsValues();
       renderAutomodValues();
-      updatePremiumStatus();
-      renderPremiumDetails();
+      updateПремиумStatus();
+      renderПремиумDetails();
       renderChatSelect();
       $('#chat-select').value = String(state.chatId);
     } catch (error) {
@@ -1962,7 +1962,7 @@ html[data-theme="dark"] {
   }
 
   function renderActions() {
-    const card = action => `<button type="button" class="action ${action.premium ? 'premium' : ''}" data-action="${action.action}" data-search="${escapeHtml((action.title + ' ' + action.description).toLowerCase())}">${iconSmall(action.icon)}<b>${escapeHtml(action.title)}</b><small>${escapeHtml(action.description)}${action.premium ? ' · Premium' : ''}</small></button>`;
+    const card = action => `<button type="button" class="action ${action.premium ? 'premium' : ''}" data-action="${action.action}" data-search="${escapeHtml((action.title + ' ' + action.description).toLowerCase())}">${iconSmall(action.icon)}<b>${escapeHtml(action.title)}</b><small>${escapeHtml(action.description)}${action.premium ? ' · Премиум' : ''}</small></button>`;
     $('#regular-actions').innerHTML = actionDefinitions.map(card).join('');
     $('#quick-actions').innerHTML = actionDefinitions.filter(item => ['warn','mute','ban','restrict_media','restrict_links','quarantine'].includes(item.action)).map(card).join('');
   }
@@ -1979,7 +1979,7 @@ html[data-theme="dark"] {
   function renderBasicCommands() {
     const node = $('#basic-commands-list');
     if (!node) return;
-    $('#basic-editor-status').textContent = premiumAvailable() ? 'РЕДАКТОР PREMIUM АКТИВЕН' : 'РЕДАКТОР PREMIUM ЗАБЛОКИРОВАН';
+    $('#basic-editor-status').textContent = premiumAvailable() ? 'РЕДАКТОР ПРЕМИУМ АКТИВЕН' : 'РЕДАКТОР ПРЕМИУМ ЗАБЛОКИРОВАН';
     node.innerHTML = state.basicCommands.length ? state.basicCommands.map(command => {
       const action = actionDefinitions.find(item => item.action === command.action);
       return `<div class="telegram-row basic-command-row" data-basic-key="${escapeHtml(command.key)}">
@@ -2004,9 +2004,9 @@ html[data-theme="dark"] {
     $('#members-count').textContent = `${rows.length} из ${state.members.length} участников`;
     list.innerHTML = rows.length ? rows.map(user => {
       const protectedUser = ['owner','admin'].includes(user.role);
-      const username = user.username ? `@${escapeHtml(user.username)}` : 'Юзернейм отсутствует';
+      const username = user.username ? `@${escapeHtml(user.username)}` : 'Имя пользователя отсутствует';
       return `<article class="member-row" data-member-id="${user.id}">
-        <div class="member-identity">${avatarHtml(user)}<div class="user-copy"><b>${escapeHtml(user.full_name || user.first_name || 'Без имени')}</b><small>ID: ${user.id}</small><small>${username}</small></div></div>
+        <div class="member-identity">${avatarHtml(user)}<div class="user-copy"><b>${escapeHtml(user.full_name || user.first_name || 'Без имени')}</b><small>идентификатор: ${user.id}</small><small>${username}</small></div></div>
         <div class="member-buttons">
           <button class="danger member-ban" type="button" ${protectedUser ? 'disabled' : ''}>Заблокировать</button>
           <button class="secondary member-kick" type="button" ${protectedUser ? 'disabled' : ''}>Удалить</button>
@@ -2027,7 +2027,7 @@ html[data-theme="dark"] {
     const node = $('#full-logs');
     if (!node) return;
     node.innerHTML = logs.length
-      ? logs.map(row => `<article class="list-card"><div>${icon('i-log')}<h3>${escapeHtml(row.action)}</h3><p>${escapeHtml(row.reason || 'Без причины')}</p><p>${new Date(row.created_at).toLocaleString('ru-RU')}${row.target_id ? ` · User ID: ${row.target_id}` : ''}</p></div></article>`).join('')
+      ? logs.map(row => `<article class="list-card"><div>${icon('i-log')}<h3>${escapeHtml(row.action)}</h3><p>${escapeHtml(row.reason || 'Без причины')}</p><p>${new Date(row.created_at).toLocaleString('ru-RU')}${row.target_id ? ` · Идентификатор пользователя: ${row.target_id}` : ''}</p></div></article>`).join('')
       : '<article class="card muted">Журнал пока пуст.</article>';
   }
 
@@ -2091,7 +2091,7 @@ html[data-theme="dark"] {
     const fullName = [state.user.first_name, state.user.last_name].filter(Boolean).join(' ') || 'Пользователь';
     node.innerHTML = `
       <span class="menu-user-avatar"><span>${escapeHtml(userInitials(state.user))}</span>${state.user.avatar_url ? `<img src="${escapeHtml(state.user.avatar_url)}" alt="Аватар" onerror="this.remove()">` : ''}</span>
-      <span><b class="${state.user.premium ? 'premium-user-name' : 'regular-user-name'}">${escapeHtml(fullName)}</b><small>ID ${state.user.id}${state.user.premium ? ' · Premium' : ''}</small></span>`;
+      <span><b class="${state.user.premium ? 'premium-user-name' : 'regular-user-name'}">${escapeHtml(fullName)}</b><small>идентификатор ${state.user.id}${state.user.premium ? ' · Премиум' : ''}</small></span>`;
   }
 
   function renderUserProfile() {
@@ -2104,9 +2104,9 @@ html[data-theme="dark"] {
     $('#account-user-name').textContent = fullName;
     $('#account-user-name').classList.toggle('premium', Boolean(user.premium));
     $('#account-user-name').classList.toggle('regular', !user.premium);
-    $('#account-user-id').textContent = `ID аккаунта: ${user.id}`;
+    $('#account-user-id').textContent = `Идентификатор аккаунта: ${user.id}`;
     $('#account-user-age').textContent = formatAccountAge(user.created_at);
-    $('#account-user-status').textContent = user.premium ? 'Premium аккаунт' : 'Обычный аккаунт';
+    $('#account-user-status').textContent = user.premium ? 'Премиум аккаунт' : 'Обычный аккаунт';
     $('#account-user-status').classList.toggle('premium', Boolean(user.premium));
     $('#account-premium-mark')?.classList.toggle('hidden', !user.premium);
     $('#account-anicoin').textContent = Number(user.ani_coin || 0).toLocaleString('ru-RU');
@@ -2117,7 +2117,7 @@ html[data-theme="dark"] {
     $('#account-reputation').textContent = `${Number(stats.reputation ?? 100)} / 100`;
     $('#account-rating-meta').textContent = `${Number(stats.chats || 0)} ${pluralRu(Number(stats.chats || 0), ['беседа', 'беседы', 'бесед'])}`;
     $('#account-level-meta').textContent = `${Number(stats.messages || 0).toLocaleString('ru-RU')} сообщений`;
-    $('#account-game-meta').textContent = `${Number(stats.total_xp || 0).toLocaleString('ru-RU')} XP`;
+    $('#account-game-meta').textContent = `${Number(stats.total_xp || 0).toLocaleString('ru-RU')} Опыт`;
     $('#account-reputation-meta').textContent = reputationLabel(Number(stats.reputation ?? 100));
 
     $('#account-info-list').innerHTML = [
@@ -2126,7 +2126,7 @@ html[data-theme="dark"] {
       accountInfoCard('i-account-warnings', 'Предупреждения', String(stats.warnings || 0), 'Получено в беседах'),
       accountInfoCard(
         'i-account-premium',
-        'Premium',
+        'Премиум',
         user.premium ? 'Активен' : 'Неактивен',
         user.premium_lifetime
           ? 'Бессрочный доступ'
@@ -2172,22 +2172,22 @@ html[data-theme="dark"] {
     const profile = state.profile;
     setChatAvatar($('#profile-avatar'), {...profile, avatar_url: profile.avatar_url || currentChat()?.avatar_url});
     $('#profile-title').textContent = profile.title;
-    $('#profile-username').textContent = profile.username ? `@${profile.username} · Telegram-группа` : `ID: ${profile.id}`;
+    $('#profile-username').textContent = profile.username ? `@${profile.username} · Telegram-группа` : `идентификатор: ${profile.id}`;
     const owner = profile.owner;
-    const ownerName = owner ? (owner.full_name || owner.first_name || `ID ${owner.id}`) : 'Не определён';
+    const ownerName = owner ? (owner.full_name || owner.first_name || `идентификатор ${owner.id}`) : 'Не определён';
     const premiumSubtitle = state.premiumStatus?.source === 'owner'
-      ? 'Получен автоматически от Premium создателя группы'
-      : profile.premium ? 'Premium куплен для группы' : 'Premium не активен';
+      ? 'Получен автоматически от Премиум создателя группы'
+      : profile.premium ? 'Премиум куплен для группы' : 'Премиум не активен';
     $('#profile-info-list').innerHTML = [
       profileRow('i-users', 'Участники', 'Открыть полный список участников', String(profile.members ?? state.members.length), 'members'),
       profileRow('i-crown', 'Владелец', 'Открыть данные создателя группы', ownerName, 'owner'),
-      profileRow('i-diamond', 'AniGuard Premium', premiumSubtitle, profile.premium ? 'Активен' : 'Неактивен', 'premium'),
-      profileRow('i-id', 'Telegram ID', 'Идентификатор выбранной группы', String(profile.id)),
+      profileRow('i-diamond', 'AniGuard Премиум', premiumSubtitle, profile.premium ? 'Активен' : 'Неактивен', 'premium'),
+      profileRow('i-id', 'Telegram идентификатор', 'Идентификатор выбранной группы', String(profile.id)),
     ].join('');
     $('#profile-quick-settings').innerHTML = [
       profileRow('i-rule', 'Правила группы', 'Создать или изменить опубликованные правила', `${state.rulesConfig?.rules?.length || 0}`, 'rules'),
       profileRow('i-message-star', 'Приветственное сообщение', state.welcome?.photo_name ? 'Текст и фотография добавлены' : 'Текст и фотография для новичков', state.welcome?.enabled ? 'Включено' : 'Выключено', 'welcome'),
-      profileRow('i-captcha', 'CAPTCHA новых участников', 'Смысловая картинка и клавиатура 3×3', state.captcha?.enabled ? 'Включена' : 'Выключена', 'captcha'),
+      profileRow('i-captcha', 'проверка новичков новых участников', 'Смысловая картинка и клавиатура 3×3', state.captcha?.enabled ? 'Включена' : 'Выключена', 'captcha'),
       quickSettingRow('anti_flood_enabled', 'i-filter', 'Антифлуд', 'Контроль частых сообщений'),
       quickSettingRow('link_filter_enabled', 'i-link-lock', 'Фильтр ссылок', 'Ограничение ссылок новичков'),
     ].join('');
@@ -2207,7 +2207,7 @@ html[data-theme="dark"] {
           ${group.fields.map(field => `
             <label class="automod-row" data-search="${escapeHtml((field.label + ' ' + field.description).toLowerCase())}">
               <span class="row-icon"><svg><use href="#${field.icon}"></use></svg></span>
-              <span class="row-copy"><span class="automod-title-line"><span class="automod-title">${escapeHtml(field.label)}</span>${field.premium ? '<span class="premium-chip">PREMIUM</span>' : ''}</span><span class="automod-description">${escapeHtml(field.description)}</span></span>
+              <span class="row-copy"><span class="automod-title-line"><span class="automod-title">${escapeHtml(field.label)}</span>${field.premium ? '<span class="premium-chip">ПРЕМИУМ</span>' : ''}</span><span class="automod-description">${escapeHtml(field.description)}</span></span>
               <span class="toggle"><input type="checkbox" data-automod-key="${field.key}" data-premium="${field.premium ? 'true' : 'false'}"><span></span></span>
             </label>`).join('')}
         </div>
@@ -2218,7 +2218,7 @@ html[data-theme="dark"] {
     $$('[data-automod-key]').forEach(input => {
       input.checked = Boolean(state.settings[input.dataset.automodKey]);
     });
-    $('#moderation-premium-state').textContent = premiumAvailable() ? 'Premium активен' : 'Обычный доступ';
+    $('#moderation-premium-state').textContent = premiumAvailable() ? 'Премиум активен' : 'Обычный доступ';
   }
 
   function renderMenuLinks() {
@@ -2246,7 +2246,7 @@ html[data-theme="dark"] {
       content.innerHTML = `
         <div class="account-action-card"><h3>Оформление</h3><p>Переключайте тему независимо от темы Telegram. Выбор сохраняется на устройстве.</p></div>
         <button class="telegram-row pressable" type="button" data-toggle-theme-from-settings><span class="row-icon account-menu-icon settings"><svg><use href="#i-menu-settings"></use></svg></span><span class="row-copy"><b>Светлая или тёмная тема</b><small>Текущая тема: ${document.documentElement.dataset.theme === 'dark' ? 'тёмная' : 'светлая'}</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-        <div class="account-action-card"><h3>Данные аккаунта</h3><p>Имя, фамилия, ID, Premium и баланс загружаются с сервера. Права и баланс нельзя изменить через код страницы.</p></div>`;
+        <div class="account-action-card"><h3>Данные аккаунта</h3><p>Имя, фамилия, идентификатор, Премиум и баланс загружаются с сервера. Права и баланс нельзя изменить через код страницы.</p></div>`;
     } else if (action === 'advertising') {
       title.textContent = 'Реклама';
       subtitle.textContent = 'Размещения в экосистеме AniGuard';
@@ -2257,10 +2257,10 @@ html[data-theme="dark"] {
       title.textContent = 'FAQ';
       subtitle.textContent = 'Часто задаваемые вопросы';
       content.innerHTML = `
-        <details class="faq-item" open><summary>Как подключить беседу?</summary><p>Добавьте AniGuard администратором. Если регистрация не выполнилась автоматически, отправьте в группе команду <code>/register_chat</code>.</p></details>
+        <details class="faq-item" open><summary>Как подключить беседу?</summary><p>Добавьте AniGuard администратором. Если регистрация не выполнилась автоматически, нажмите кнопку «Зарегистрировать беседу» в сообщении AniGuard.</p></details>
         <details class="faq-item"><summary>Для чего нужен AniCoin?</summary><p>AniCoin используется в магазине, кейсах, оформлении профиля и игровых механиках.</p></details>
-        <details class="faq-item"><summary>Почему ник золотой?</summary><p>Золотой или жёлтый ник отображается только у пользователя с активным Premium. У обычного аккаунта ник серо-синий.</p></details>
-        <details class="faq-item"><summary>Как определяется статистика?</summary><p>Уровни, рейтинг и репутация рассчитываются сервером по активности, XP, числу бесед и предупреждениям.</p></details>`;
+        <details class="faq-item"><summary>Почему ник золотой?</summary><p>Золотой или жёлтый ник отображается только у пользователя с активным Премиум. У обычного аккаунта ник серо-синий.</p></details>
+        <details class="faq-item"><summary>Как определяется статистика?</summary><p>Уровни, рейтинг и репутация рассчитываются сервером по активности, Опыт, числу бесед и предупреждениям.</p></details>`;
     }
     if (!dialog.open) dialog.showModal();
   }
@@ -2280,22 +2280,22 @@ html[data-theme="dark"] {
     } catch (error) {
       state.settings[key] = previous;
       if (sourceInput) sourceInput.checked = Boolean(previous);
-      if (/Premium/i.test(error.message)) openPremiumDialog(error.message);
+      if (/Премиум/i.test(error.message)) openПремиумDialog(error.message);
       else notify(error.message, true);
     }
   }
 
-  function openPremiumDialog(message = 'Эта функция доступна только с AniGuard Premium.') {
+  function openПремиумDialog(message = 'Эта функция доступна только с AniGuard Премиум.') {
     $('#premium-dialog-text').textContent = message;
     $('#premium-dialog').showModal();
   }
 
   function renderReports(reports) {
-    $('#reports-list').innerHTML = reports.length ? reports.map(report => `<article class="list-card" data-report-id="${report.id}"><div>${icon('i-report')}<h3>Жалоба AG-${report.id}</h3><p>User ID: ${report.target_id} · ${escapeHtml(report.reason)} · ${new Date(report.created_at).toLocaleString('ru-RU')}</p></div><div class="actions"><button class="secondary report-decision" data-decision="dismiss">Отклонить</button><button class="secondary report-decision" data-decision="warn">Пред</button><button class="secondary report-decision" data-decision="mute">Мут</button><button class="danger report-decision" data-decision="ban">Бан</button></div></article>`).join('') : '<article class="card muted">Открытых жалоб нет.</article>';
+    $('#reports-list').innerHTML = reports.length ? reports.map(report => `<article class="list-card" data-report-id="${report.id}"><div>${icon('i-report')}<h3>Жалоба AG-${report.id}</h3><p>Идентификатор пользователя: ${report.target_id} · ${escapeHtml(report.reason)} · ${new Date(report.created_at).toLocaleString('ru-RU')}</p></div><div class="actions"><button class="secondary report-decision" data-decision="dismiss">Отклонить</button><button class="secondary report-decision" data-decision="warn">Пред</button><button class="secondary report-decision" data-decision="mute">Мут</button><button class="danger report-decision" data-decision="ban">Бан</button></div></article>`).join('') : '<article class="card muted">Открытых жалоб нет.</article>';
   }
 
   function renderRp(rows) {
-    $('#rp-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-rp-id="${row.id}"><div>${icon(row.is_premium ? 'i-premium' : 'i-rp')}<h3>${escapeHtml(row.name)}</h3><p>${escapeHtml(row.response_template)} · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary rp-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger rp-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">RP-команд пока нет.</article>';
+    $('#rp-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-rp-id="${row.id}"><div>${icon(row.is_premium ? 'i-premium' : 'i-rp')}<h3>${escapeHtml(row.name)}</h3><p>${escapeHtml(row.response_template)} · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary rp-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger rp-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">ролевых команд пока нет.</article>';
   }
 
   function renderRules(rows) {
@@ -2319,12 +2319,12 @@ html[data-theme="dark"] {
   }
 
   function renderGame(rows) {
-    $('#game-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-game-id="${row.id}"><div>${icon('i-game')}<h3>${escapeHtml(row.name)} <span class="muted">— ${escapeHtml(row.trigger)}</span></h3><p>${escapeHtml(row.command_type)} · +${row.reward_xp} XP · +${row.reward_coins} AniCoin · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary game-edit">Редактировать</button><button class="secondary game-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger game-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">Игровых команд пока нет.</article>';
+    $('#game-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-game-id="${row.id}"><div>${icon('i-game')}<h3>${escapeHtml(row.name)} <span class="muted">— ${escapeHtml(row.trigger)}</span></h3><p>${escapeHtml(row.command_type)} · +${row.reward_xp} Опыт · +${row.reward_coins} AniCoin · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary game-edit">Редактировать</button><button class="secondary game-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger game-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">Игровых команд пока нет.</article>';
   }
 
   function fieldHtml(field) {
     const premium = field.premium ? ' data-premium-setting="true"' : '';
-    const label = `${escapeHtml(field.label)}${field.premium ? ' <span class="premium-chip">PREMIUM</span>' : ''}`;
+    const label = `${escapeHtml(field.label)}${field.premium ? ' <span class="premium-chip">ПРЕМИУМ</span>' : ''}`;
     if (field.type === 'switch') return `<label class="switch-line"><input id="setting-${field.key}" data-key="${field.key}"${premium} type="checkbox"><span>${label}</span></label>`;
     if (field.type === 'textarea-list') return `<label>${label}<textarea id="setting-${field.key}" data-key="${field.key}"${premium} data-type="list" class="control" rows="4"></textarea></label>`;
     if (field.type === 'duration') return `<label>${label}<input id="setting-${field.key}" data-key="${field.key}"${premium} data-type="duration" class="control" placeholder="Например: 7 дней или навсегда"></label>`;
@@ -2333,7 +2333,7 @@ html[data-theme="dark"] {
   }
 
   function renderSettingsStructure() {
-    $('#settings-list').innerHTML = settingGroups.map(group => `<details class="setting-group" data-search="${escapeHtml(group.keywords)}"><summary><div class="section-title">${icon(group.icon)}<div><h2>${escapeHtml(group.title)}</h2><p>${group.premium ? 'Premium-модуль' : 'Открыть настройки'}</p></div></div></summary><div class="accordion-body">${group.fields.map(fieldHtml).join('')}</div></details>`).join('');
+    $('#settings-list').innerHTML = settingGroups.map(group => `<details class="setting-group" data-search="${escapeHtml(group.keywords)}"><summary><div class="section-title">${icon(group.icon)}<div><h2>${escapeHtml(group.title)}</h2><p>${group.premium ? 'Премиум-модуль' : 'Открыть настройки'}</p></div></div></summary><div class="accordion-body">${group.fields.map(fieldHtml).join('')}</div></details>`).join('');
   }
 
   function renderSettingsValues() {
@@ -2363,7 +2363,7 @@ html[data-theme="dark"] {
 
   function renderPlans() {
     const label = state.premiumStatus?.active ? 'Продлить' : 'Купить';
-    $('#plans-list').innerHTML = state.plans.map(plan => `<article class="plan ${plan.code === 'season' ? 'recommended' : ''}"><span class="badge">${escapeHtml(plan.badge)}</span><h2>${escapeHtml(plan.title)}</h2><div class="price">${plan.stars} Stars</div><p>${escapeHtml(plan.description)}</p><button class="primary buy-plan" data-plan="${plan.code}">${label} на ${plan.days} дней</button></article>`).join('');
+    $('#plans-list').innerHTML = state.plans.map(plan => `<article class="plan ${plan.code === 'season' ? 'recommended' : ''}"><span class="badge">${escapeHtml(plan.badge)}</span><h2>${escapeHtml(plan.title)}</h2><div class="price">${plan.stars} звёзд</div><p>${escapeHtml(plan.description)}</p><button class="primary buy-plan" data-plan="${plan.code}">${label} на ${plan.days} дней</button></article>`).join('');
   }
 
   function formatRemaining(seconds) {
@@ -2374,25 +2374,25 @@ html[data-theme="dark"] {
     return days ? `${days} д. ${hours} ч.` : `${hours} ч.`;
   }
 
-  function updatePremiumStatus() {
+  function updateПремиумStatus() {
     const status = state.premiumStatus;
     if (!status) return;
-    if (status.source === 'owner') $('#premium-status').textContent = 'Группа автоматически получила Premium от создателя';
-    else if (status.active) $('#premium-status').textContent = status.lifetime ? 'Premium группы активен бессрочно' : `Premium группы активен до ${new Date(status.until).toLocaleString('ru-RU')}`;
-    else $('#premium-status').textContent = 'Premium не активен';
+    if (status.source === 'owner') $('#premium-status').textContent = 'Группа автоматически получила Премиум от создателя';
+    else if (status.active) $('#premium-status').textContent = status.lifetime ? 'Премиум группы активен бессрочно' : `Премиум группы активен до ${new Date(status.until).toLocaleString('ru-RU')}`;
+    else $('#premium-status').textContent = 'Премиум не активен';
   }
 
-  function renderPremiumDetails() {
+  function renderПремиумDetails() {
     const status = state.premiumStatus;
     if (!status) return;
-    const sourceNames = {owner:'Premium создателя',group:'Premium группы',user:'Premium администратора',none:'Не активен'};
+    const sourceNames = {owner:'Премиум создателя',group:'Премиум группы',user:'Премиум администратора',none:'Не активен'};
     $('#premium-details').innerHTML = [
       ['Статус', status.active ? 'Активен' : 'Неактивен'],
       ['Источник', sourceNames[status.source] || status.source],
       ['Осталось', status.active ? formatRemaining(status.remaining_seconds) : '—'],
     ].map(([label,value]) => `<div class="premium-detail"><small>${escapeHtml(label)}</small><b>${escapeHtml(value)}</b></div>`).join('');
     const ownerNote = status.source === 'owner' && status.owner
-      ? `<div class="owner-source-note">Premium действует, пока подписка создателя ${escapeHtml(status.owner.full_name || status.owner.first_name)} активна.</div>` : '';
+      ? `<div class="owner-source-note">Премиум действует, пока подписка создателя ${escapeHtml(status.owner.full_name || status.owner.first_name)} активна.</div>` : '';
     $('#premium-details').insertAdjacentHTML('beforeend', ownerNote);
     $('#premium-features').innerHTML = (status.features || []).map(feature => `<span>${escapeHtml(feature)}</span>`).join('');
     renderPlans();
@@ -2402,7 +2402,7 @@ html[data-theme="dark"] {
   function openAction(name) {
     const action = actionDefinitions.find(item => item.action === name);
     if (!action) return;
-    if (action.premium && !premiumAvailable()) { openPremiumDialog('Для действия «' + action.title + '» нужен AniGuard Premium.'); return; }
+    if (action.premium && !premiumAvailable()) { openПремиумDialog('Для действия «' + action.title + '» нужен AniGuard Премиум.'); return; }
     state.currentAction = action;
     $('#action-title').textContent = action.title;
     $('#action-description').textContent = action.description;
@@ -2443,7 +2443,7 @@ html[data-theme="dark"] {
 
   async function createCustom() {
     try {
-      if (!premiumAvailable()) throw new Error('Конструктор кастомных команд доступен с Premium');
+      if (!premiumAvailable()) throw new Error('Конструктор кастомных команд доступен с Премиум');
       const action = $('#custom-action').value;
       const timedActions = new Set(['mute','ban','quarantine','restrict_media','restrict_links','restrict_commands']);
       const duration = timedActions.has(action) ? parseDurationText($('#custom-duration').value) : null;
@@ -2521,7 +2521,7 @@ html[data-theme="dark"] {
 
   async function createRp() {
     const payload = {name:$('#rp-name').value.trim(), aliases:$('#rp-aliases').value.split(',').map(v=>v.trim()).filter(Boolean), response_template:$('#rp-template').value.trim(), response_variants:$('#rp-variants').value.split('\n').map(v=>v.trim()).filter(Boolean), enabled:true, is_premium:$('#rp-premium').checked, cooldown_seconds:Number($('#rp-cooldown').value), access:$('#rp-access').value, reward_xp:Number($('#rp-xp').value), reward_coins:Number($('#rp-coins').value)};
-    try { await api(`/api/chats/${state.chatId}/rp`, {method:'POST', body:JSON.stringify(payload)}); notify('RP-команда добавлена.'); await loadChat(); }
+    try { await api(`/api/chats/${state.chatId}/rp`, {method:'POST', body:JSON.stringify(payload)}); notify('Ролевая команда добавлена.'); await loadChat(); }
     catch (error) { notify(error.message, true); }
   }
 
@@ -2541,7 +2541,7 @@ html[data-theme="dark"] {
     try {
       const result = await api(`/api/chats/${state.chatId}/premium/invoice`, {method:'POST', body:JSON.stringify({plan_code:code})});
       if (!tg?.openInvoice) throw new Error('Оплата доступна только внутри Telegram');
-      tg.openInvoice(result.invoice_url, status => { if (status === 'paid') { notify('Оплата прошла. Premium активируется автоматически.'); setTimeout(loadChat, 1200); } else if (status === 'failed') notify('Оплата не прошла.', true); });
+      tg.openInvoice(result.invoice_url, status => { if (status === 'paid') { notify('Оплата прошла. Премиум активируется автоматически.'); setTimeout(loadChat, 1200); } else if (status === 'failed') notify('Оплата не прошла.', true); });
     } catch (error) { notify(error.message, true); }
   }
 
@@ -2557,7 +2557,7 @@ html[data-theme="dark"] {
     const verb = action === 'ban' ? 'заблокировать' : 'удалить из группы';
     if (!await askConfirm(`Действительно ${verb} ${member.full_name || member.first_name}?`)) return;
     try {
-      const payload = {action, target_id:member.id, reason:'Действие администратора через Mini App'};
+      const payload = {action, target_id:member.id, reason:'Действие администратора через мини-приложение'};
       if (action === 'ban') payload.duration_seconds = 0;
       await api(`/api/chats/${state.chatId}/actions`, {method:'POST', body:JSON.stringify(payload)});
       notify(action === 'ban' ? 'Участник заблокирован.' : 'Участник удалён из группы.');
@@ -2568,18 +2568,18 @@ html[data-theme="dark"] {
   async function showMemberDetails(memberId) {
     try {
       const member = await api(`/api/chats/${state.chatId}/members/${memberId}`);
-      const username = member.username ? `@${member.username}` : 'Юзернейм отсутствует';
+      const username = member.username ? `@${member.username}` : 'Имя пользователя отсутствует';
       const date = value => value ? new Date(value).toLocaleString('ru-RU') : 'Нет';
       $('#member-details').innerHTML = `<article class="member-details-card">
         ${avatarHtml(member, true)}
         <h2>${escapeHtml(member.full_name || member.first_name || 'Без имени')}</h2>
-        <p class="muted">ID: ${member.id}</p><p>${escapeHtml(username)}</p>
+        <p class="muted">идентификатор: ${member.id}</p><p>${escapeHtml(username)}</p>
         <div class="detail-grid">
           <div class="detail-item"><small>Роль</small><b>${escapeHtml(member.role)}</b></div>
           <div class="detail-item"><small>Статус Telegram</small><b>${escapeHtml(member.telegram?.status || 'неизвестен')}</b></div>
           <div class="detail-item"><small>Предупреждения</small><b>${member.warnings}</b></div>
           <div class="detail-item"><small>Сообщения</small><b>${member.messages}</b></div>
-          <div class="detail-item"><small>XP</small><b>${member.xp}</b></div>
+          <div class="detail-item"><small>Опыт</small><b>${member.xp}</b></div>
           <div class="detail-item"><small>AniCoin</small><b>${member.coins}</b></div>
           <div class="detail-item"><small>Вступил</small><b>${escapeHtml(date(member.joined_at))}</b></div>
           <div class="detail-item"><small>Последняя активность</small><b>${escapeHtml(date(member.last_seen_at))}</b></div>
@@ -2595,12 +2595,12 @@ html[data-theme="dark"] {
   function showOwnerDetails() {
     const owner = state.profile?.owner;
     if (!owner) return notify('Telegram не вернул данные владельца.', true);
-    $('#owner-details').innerHTML = `<article class="member-details-card">${avatarHtml(owner, true)}<h2>${escapeHtml(owner.full_name || owner.first_name || 'Без имени')}</h2><p class="muted">ID: ${owner.id}</p><p>${owner.username ? '@' + escapeHtml(owner.username) : 'Юзернейм отсутствует'}</p><div class="owner-source-note">Создатель Telegram-группы. Premium этого аккаунта автоматически распространяется на группу до окончания подписки.</div></article>`;
+    $('#owner-details').innerHTML = `<article class="member-details-card">${avatarHtml(owner, true)}<h2>${escapeHtml(owner.full_name || owner.first_name || 'Без имени')}</h2><p class="muted">идентификатор: ${owner.id}</p><p>${owner.username ? '@' + escapeHtml(owner.username) : 'Имя пользователя отсутствует'}</p><div class="owner-source-note">Создатель Telegram-группы. Премиум этого аккаунта автоматически распространяется на группу до окончания подписки.</div></article>`;
     $('#owner-dialog').showModal();
   }
 
   function openBasicEditor(key) {
-    if (!premiumAvailable()) return openPremiumDialog('Редактор основных команд доступен только с AniGuard Premium.');
+    if (!premiumAvailable()) return openПремиумDialog('Редактор основных команд доступен только с AniGuard Премиум.');
     const command = state.basicCommands.find(item => item.key === key);
     if (!command) return;
     state.editingBasicKey = key;
@@ -2715,7 +2715,7 @@ html[data-theme="dark"] {
       $('#captcha-dialog').close();
       renderProfile();
       renderAutomodValues();
-      notify('CAPTCHA сохранена и работает для новых участников.');
+      notify('проверка новичков сохранена и работает для новых участников.');
     } catch (error) { notify(error.message, true); }
   }
 
@@ -2743,7 +2743,7 @@ html[data-theme="dark"] {
     if (!state.user?.is_bot_admin) return;
     try {
       const [overview, logs] = await Promise.all([api('/api/admin/overview'), api('/api/admin/logs?limit=50')]);
-      const metrics = [['i-user','Пользователи',overview.users],['i-shield','Группы',overview.chats],['i-premium','Premium',overview.active_premium],['i-ban','Блокировки',overview.blocked],['i-command','Кастомные',overview.custom_commands]];
+      const metrics = [['i-user','Пользователи',overview.users],['i-shield','Группы',overview.chats],['i-premium','Премиум',overview.active_premium],['i-ban','Блокировки',overview.blocked],['i-command','Кастомные',overview.custom_commands]];
       $('#admin-metrics').innerHTML = metrics.map(([ic,label,value]) => `<div class="metric">${iconSmall(ic)}<span>${label}</span><strong>${value}</strong></div>`).join('');
       $('#admin-logs').innerHTML = logs.length ? logs.map(row => `<div class="list-row"><b>${escapeHtml(row.action)}</b><p>${escapeHtml(row.entity_type || '')} ${row.entity_id ?? ''} · ${new Date(row.created_at).toLocaleString('ru-RU')}</p></div>`).join('') : '<p class="muted">Действий пока нет.</p>';
       await searchAdminEntities();
@@ -2760,13 +2760,13 @@ html[data-theme="dark"] {
   }
 
   function adminEntityHtml(type, row) {
-    const premium = row.premium_permanent ? 'Premium навсегда' : row.premium_until ? `Premium до ${new Date(row.premium_until).toLocaleDateString('ru-RU')}` : 'Без Premium';
-    return `<article class="list-card admin-entity" data-entity-type="${type}" data-entity-id="${row.id}"><div>${icon(type === 'user' ? 'i-user' : 'i-shield')}<h3>${escapeHtml(row.title)}${row.username ? ` · @${escapeHtml(row.username)}` : ''}</h3><p>ID: ${row.id} · <span class="${row.premium_until || row.premium_permanent ? 'status-good' : ''}">${premium}</span> · <span class="${row.blocked ? 'status-bad' : 'status-good'}">${row.blocked ? 'заблокирован' : 'доступ открыт'}</span></p>${row.block_reason ? `<p>Причина: ${escapeHtml(row.block_reason)}</p>` : ''}</div><div class="admin-controls"><input class="control admin-days" type="number" min="0" max="3650" value="30" title="Дней"><label class="switch-line"><input class="admin-permanent" type="checkbox"><span>Навсегда</span></label><button class="secondary admin-grant">Выдать Premium</button><button class="secondary admin-revoke">Снять Premium</button><input class="control admin-block-reason" placeholder="Причина блокировки"><input class="control admin-block-duration" placeholder="Срок: пусто = навсегда"><button class="${row.blocked ? 'secondary admin-unblock' : 'danger admin-block'}">${row.blocked ? 'Разблокировать' : 'Заблокировать'}</button></div></article>`;
+    const premium = row.premium_permanent ? 'Премиум навсегда' : row.premium_until ? `Премиум до ${new Date(row.premium_until).toLocaleDateString('ru-RU')}` : 'Без Премиум';
+    return `<article class="list-card admin-entity" data-entity-type="${type}" data-entity-id="${row.id}"><div>${icon(type === 'user' ? 'i-user' : 'i-shield')}<h3>${escapeHtml(row.title)}${row.username ? ` · @${escapeHtml(row.username)}` : ''}</h3><p>идентификатор: ${row.id} · <span class="${row.premium_until || row.premium_permanent ? 'status-good' : ''}">${premium}</span> · <span class="${row.blocked ? 'status-bad' : 'status-good'}">${row.blocked ? 'заблокирован' : 'доступ открыт'}</span></p>${row.block_reason ? `<p>Причина: ${escapeHtml(row.block_reason)}</p>` : ''}</div><div class="admin-controls"><input class="control admin-days" type="number" min="0" max="3650" value="30" title="Дней"><label class="switch-line"><input class="admin-permanent" type="checkbox"><span>Навсегда</span></label><button class="secondary admin-grant">Выдать Премиум</button><button class="secondary admin-revoke">Снять Премиум</button><input class="control admin-block-reason" placeholder="Причина блокировки"><input class="control admin-block-duration" placeholder="Срок: пусто = навсегда"><button class="${row.blocked ? 'secondary admin-unblock' : 'danger admin-block'}">${row.blocked ? 'Разблокировать' : 'Заблокировать'}</button></div></article>`;
   }
 
-  async function adminPremium(card, revoke = false) {
+  async function adminПремиум(card, revoke = false) {
     const payload = {entity_type:card.dataset.entityType, entity_id:Number(card.dataset.entityId), days:revoke ? 0 : Number($('.admin-days',card).value), permanent:revoke ? false : $('.admin-permanent',card).checked, plan:'admin', note:'Выдано через глобальную панель'};
-    try { await api('/api/admin/premium', {method:'POST', body:JSON.stringify(payload)}); notify(revoke ? 'Premium снят.' : 'Premium выдан.'); await loadAdmin(); }
+    try { await api('/api/admin/premium', {method:'POST', body:JSON.stringify(payload)}); notify(revoke ? 'Премиум снят.' : 'Премиум выдан.'); await loadAdmin(); }
     catch (error) { notify(error.message, true); }
   }
 
@@ -2859,7 +2859,7 @@ html[data-theme="dark"] {
         try {
           await api(`/api/chats/${state.chatId}/reports/${cardReport.dataset.reportId}/decision`, {
             method:'POST',
-            body:JSON.stringify({decision:decision.dataset.decision, duration_seconds:604800, reason:'Решение из Mini App'}),
+            body:JSON.stringify({decision:decision.dataset.decision, duration_seconds:604800, reason:'Решение из мини-приложение'}),
           });
           notify('Решение выполнено.');
           await loadChat();
@@ -2892,7 +2892,7 @@ html[data-theme="dark"] {
 
       const rpCard = event.target.closest('[data-rp-id]');
       if (rpCard && event.target.closest('.rp-delete')) {
-        try { await api(`/api/chats/${state.chatId}/rp/${rpCard.dataset.rpId}`, {method:'DELETE'}); notify('RP-команда удалена.'); await loadChat(); }
+        try { await api(`/api/chats/${state.chatId}/rp/${rpCard.dataset.rpId}`, {method:'DELETE'}); notify('Ролевая команда удалена.'); await loadChat(); }
         catch(error){ notify(error.message,true); }
       }
       if (rpCard && event.target.closest('.rp-toggle')) {
@@ -2913,8 +2913,8 @@ html[data-theme="dark"] {
       }
 
       const adminCard = event.target.closest('[data-entity-id]');
-      if (adminCard && event.target.closest('.admin-grant')) adminPremium(adminCard,false);
-      if (adminCard && event.target.closest('.admin-revoke')) adminPremium(adminCard,true);
+      if (adminCard && event.target.closest('.admin-grant')) adminПремиум(adminCard,false);
+      if (adminCard && event.target.closest('.admin-revoke')) adminПремиум(adminCard,true);
       if (adminCard && event.target.closest('.admin-block')) adminBlock(adminCard,true);
       if (adminCard && event.target.closest('.admin-unblock')) adminBlock(adminCard,false);
     });
@@ -2935,7 +2935,7 @@ html[data-theme="dark"] {
       if (automodInput) {
         if (automodInput.dataset.premium === 'true' && automodInput.checked && !premiumAvailable()) {
           automodInput.checked = false;
-          openPremiumDialog(`Функция «${automodInput.closest('.automod-row').querySelector('.automod-title').textContent}» доступна с Premium.`);
+          openПремиумDialog(`Функция «${automodInput.closest('.automod-row').querySelector('.automod-title').textContent}» доступна с Премиум.`);
           return;
         }
         await saveSettingKey(automodInput.dataset.automodKey, automodInput.checked, automodInput);
@@ -2951,7 +2951,7 @@ html[data-theme="dark"] {
       const premiumSetting = event.target.closest('[data-premium-setting="true"]');
       if (premiumSetting && premiumSetting.type === 'checkbox' && premiumSetting.checked && !premiumAvailable()) {
         premiumSetting.checked = false;
-        openPremiumDialog('Эта настройка доступна только с AniGuard Premium.');
+        openПремиумDialog('Эта настройка доступна только с AniGuard Премиум.');
       }
     });
 

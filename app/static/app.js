@@ -65,7 +65,7 @@
       {key:'long_message_filter_enabled',type:'switch',label:'Длинные сообщения',description:'Удаляет текст длиннее заданного лимита',icon:'i-message-star'},
       {key:'emoji_flood_enabled',type:'switch',label:'Эмодзи-флуд',description:'Контролирует количество обычных эмодзи',icon:'i-emoji'},
       {key:'hashtag_flood_enabled',type:'switch',label:'Хэштег-флуд',description:'Ограничивает массовые хэштеги',icon:'i-at'},
-      {key:'mass_mentions_enabled',type:'switch',label:'Массовые упоминания',description:'Блокирует спам через @username',icon:'i-users'},
+      {key:'mass_mentions_enabled',type:'switch',label:'Массовые упоминания',description:'Блокирует спам через массовые упоминания',icon:'i-users'},
       {key:'command_flood_enabled',type:'switch',label:'Флуд командами',description:'Контролирует частые вызовы команд бота',icon:'i-command-panel'},
     ]},
     {id:'text-content',title:'Текст и содержимое',icon:'i-document',keywords:'капс слова символы правки обход спам алфавит финансы розыгрыш',automod:true,fields:[
@@ -97,7 +97,7 @@
       {key:'media_duplicate_filter_enabled',type:'switch',label:'Повтор одинакового медиа',description:'Находит повторную отправку одного файла',icon:'i-copy',premium:true},
       {key:'poll_filter_enabled',type:'switch',label:'Опросы',description:'Ограничивает создание опросов',icon:'i-activity'},
       {key:'game_filter_enabled',type:'switch',label:'Встроенные игры',description:'Контролирует игровые сообщения Telegram',icon:'i-gamepad'},
-      {key:'custom_emoji_flood_enabled',type:'switch',label:'Кастомные эмодзи',description:'Ограничивает Premium-эмодзи в сообщении',icon:'i-emoji',premium:true},
+      {key:'custom_emoji_flood_enabled',type:'switch',label:'Кастомные эмодзи',description:'Ограничивает Премиум-эмодзи в сообщении',icon:'i-emoji',premium:true},
     ]},
     {id:'sources',title:'Источники сообщений',icon:'i-forward',keywords:'пересылки каналы координированный спам',automod:true,fields:[
       {key:'forward_filter_enabled',type:'switch',label:'Пересланные сообщения',description:'Контролирует пересылки из других чатов',icon:'i-forward'},
@@ -148,9 +148,9 @@
     ]},
     {id:'game',title:'Игровые функции',icon:'i-gamepad',keywords:'игра опыт монеты ранги rp',fields:[
       {key:'rp_enabled',type:'switch',label:'Включить RP-команды'},
-      {key:'ranks_enabled',type:'switch',label:'Включить XP и ранги'},
+      {key:'ranks_enabled',type:'switch',label:'Включить опыт и ранги'},
       {key:'economy_enabled',type:'switch',label:'Включить AniCoin'},
-      {key:'xp_per_message',type:'number',label:'XP за сообщение',min:0,max:100},
+      {key:'xp_per_message',type:'number',label:'Опыт за сообщение',min:0,max:100},
       {key:'coins_per_message',type:'number',label:'AniCoin за сообщение',min:0,max:100},
     ]},
   ];
@@ -260,7 +260,7 @@
       applyTelegramChrome();
       bindEvents();
       state.user = await api('/api/me');
-      $('#user-line').textContent = `${state.user.username ? '@' + state.user.username : state.user.first_name}${state.user.premium ? ' · Premium' : ''}`;
+      $('#user-line').textContent = `${state.user.username ? '@' + state.user.username : state.user.first_name}${state.user.premium ? ' · Премиум' : ''}`;
       renderUserProfile();
       loadAdvertisingOrders();
       renderAdvertising();
@@ -289,7 +289,7 @@
       }
     } catch (error) {
       $('#empty-state').classList.remove('hidden');
-      $('#empty-state h1').textContent = 'Не удалось открыть Mini App';
+      $('#empty-state h1').textContent = 'Не удалось открыть мини-приложение';
       $('#empty-state p').textContent = error.message;
       notify(error.message, true);
     }
@@ -315,14 +315,14 @@
 
   function renderChatSelect() {
     $('#chat-select').innerHTML = state.chats.length
-      ? state.chats.map(chat => `<option value="${chat.id}">${escapeHtml(chat.title)}${chat.premium ? ' · Premium' : ''}</option>`).join('')
+      ? state.chats.map(chat => `<option value="${chat.id}">${escapeHtml(chat.title)}${chat.premium ? ' · Премиум' : ''}</option>`).join('')
       : '<option>Нет бесед</option>';
     const options = $('#group-options');
     if (options) {
       options.innerHTML = state.chats.length ? state.chats.map(chat => `
         <button class="group-option pressable" type="button" data-chat-id="${chat.id}">
           ${chatAvatarHtml(chat)}
-          <span><b>${escapeHtml(chat.title)}</b><small>${chat.username ? '@' + escapeHtml(chat.username) + ' · ' : ''}${chat.premium ? 'Premium активен' : 'Обычный доступ'}</small></span>
+          <span><b>${escapeHtml(chat.title)}</b><small>${chat.username ? '@' + escapeHtml(chat.username) + ' · ' : ''}${chat.premium ? 'Премиум активен' : 'Обычный доступ'}</small></span>
           <span class="check">${chat.id === state.chatId ? '✓' : ''}</span>
         </button>`).join('') : '<p class="muted">Доступных групп нет.</p>';
     }
@@ -331,7 +331,7 @@
       setChatAvatar($('#current-chat-avatar'), chat);
       $('#current-chat-name').textContent = chat.title;
       const members = state.profile?.members ?? state.dashboard?.metrics?.members;
-      $('#current-chat-meta').textContent = `${members ?? '—'} участников${premiumAvailable() ? ' · Premium' : ''}`;
+      $('#current-chat-meta').textContent = `${members ?? '—'} участников${premiumAvailable() ? ' · Премиум' : ''}`;
       $('#overview-chat-title').textContent = chat.title;
       $('#overview-chat-subtitle').textContent = '';
     }
@@ -407,7 +407,7 @@
   }
 
   function renderActions() {
-    const card = action => `<button type="button" class="action ${action.premium ? 'premium' : ''}" data-action="${action.action}" data-search="${escapeHtml((action.title + ' ' + action.description).toLowerCase())}">${iconSmall(action.icon)}<b>${escapeHtml(action.title)}</b><small>${escapeHtml(action.description)}${action.premium ? ' · Premium' : ''}</small></button>`;
+    const card = action => `<button type="button" class="action ${action.premium ? 'premium' : ''}" data-action="${action.action}" data-search="${escapeHtml((action.title + ' ' + action.description).toLowerCase())}">${iconSmall(action.icon)}<b>${escapeHtml(action.title)}</b><small>${escapeHtml(action.description)}${action.premium ? ' · Премиум' : ''}</small></button>`;
     $('#regular-actions').innerHTML = actionDefinitions.map(card).join('');
     $('#quick-actions').innerHTML = actionDefinitions.filter(item => ['warn','mute','ban','restrict_media','restrict_links','quarantine'].includes(item.action)).map(card).join('');
   }
@@ -449,9 +449,9 @@
     $('#members-count').textContent = `${rows.length} из ${state.members.length} участников`;
     list.innerHTML = rows.length ? rows.map(user => {
       const protectedUser = ['owner','admin'].includes(user.role);
-      const username = user.username ? `@${escapeHtml(user.username)}` : 'Юзернейм отсутствует';
+      const username = user.username ? `@${escapeHtml(user.username)}` : 'Имя пользователя отсутствует';
       return `<article class="member-row" data-member-id="${user.id}">
-        <div class="member-identity">${avatarHtml(user)}<div class="user-copy"><b>${escapeHtml(user.full_name || user.first_name || 'Без имени')}</b><small>ID: ${user.id}</small><small>${username}</small></div></div>
+        <div class="member-identity">${avatarHtml(user)}<div class="user-copy"><b>${escapeHtml(user.full_name || user.first_name || 'Без имени')}</b><small>идентификатор: ${user.id}</small><small>${username}</small></div></div>
         <div class="member-buttons">
           <button class="danger member-ban" type="button" ${protectedUser ? 'disabled' : ''}>Заблокировать</button>
           <button class="secondary member-kick" type="button" ${protectedUser ? 'disabled' : ''}>Удалить</button>
@@ -472,7 +472,7 @@
     const node = $('#full-logs');
     if (!node) return;
     node.innerHTML = logs.length
-      ? logs.map(row => `<article class="list-card"><div>${icon('i-log')}<h3>${escapeHtml(row.action)}</h3><p>${escapeHtml(row.reason || 'Без причины')}</p><p>${new Date(row.created_at).toLocaleString('ru-RU')}${row.target_id ? ` · User ID: ${row.target_id}` : ''}</p></div></article>`).join('')
+      ? logs.map(row => `<article class="list-card"><div>${icon('i-log')}<h3>${escapeHtml(row.action)}</h3><p>${escapeHtml(row.reason || 'Без причины')}</p><p>${new Date(row.created_at).toLocaleString('ru-RU')}${row.target_id ? ` · User идентификатор: ${row.target_id}` : ''}</p></div></article>`).join('')
       : '<article class="card muted">Журнал пока пуст.</article>';
   }
 
@@ -536,7 +536,7 @@
     const fullName = [state.user.first_name, state.user.last_name].filter(Boolean).join(' ') || 'Пользователь';
     node.innerHTML = `
       <span class="menu-user-avatar"><span>${escapeHtml(userInitials(state.user))}</span>${state.user.avatar_url ? `<img src="${escapeHtml(state.user.avatar_url)}" alt="Аватар" onerror="this.remove()">` : ''}</span>
-      <span><b class="${state.user.premium ? 'premium-user-name' : 'regular-user-name'}">${escapeHtml(fullName)}</b><small>ID ${state.user.id}${state.user.premium ? ' · Premium' : ''}</small></span>`;
+      <span><b class="${state.user.premium ? 'premium-user-name' : 'regular-user-name'}">${escapeHtml(fullName)}</b><small>идентификатор ${state.user.id}${state.user.premium ? ' · Премиум' : ''}</small></span>`;
   }
 
   function renderUserProfile() {
@@ -549,9 +549,9 @@
     $('#account-user-name').textContent = fullName;
     $('#account-user-name').classList.toggle('premium', Boolean(user.premium));
     $('#account-user-name').classList.toggle('regular', !user.premium);
-    $('#account-user-id').textContent = `ID аккаунта: ${user.id}`;
+    $('#account-user-id').textContent = `идентификатор аккаунта: ${user.id}`;
     $('#account-user-age').textContent = formatAccountAge(user.created_at);
-    $('#account-user-status').textContent = user.premium ? 'Premium аккаунт' : 'Обычный аккаунт';
+    $('#account-user-status').textContent = user.premium ? 'Премиум аккаунт' : 'Обычный аккаунт';
     $('#account-user-status').classList.toggle('premium', Boolean(user.premium));
     $('#account-premium-mark')?.classList.toggle('hidden', !user.premium);
     $('#account-anicoin').textContent = Number(user.ani_coin || 0).toLocaleString('ru-RU');
@@ -562,7 +562,7 @@
     $('#account-reputation').textContent = `${Number(stats.reputation ?? 100)} / 100`;
     $('#account-rating-meta').textContent = `${Number(stats.chats || 0)} ${pluralRu(Number(stats.chats || 0), ['беседа', 'беседы', 'бесед'])}`;
     $('#account-level-meta').textContent = `${Number(stats.messages || 0).toLocaleString('ru-RU')} сообщений`;
-    $('#account-game-meta').textContent = `${Number(stats.total_xp || 0).toLocaleString('ru-RU')} XP`;
+    $('#account-game-meta').textContent = `${Number(stats.total_xp || 0).toLocaleString('ru-RU')} опыта`;
     $('#account-reputation-meta').textContent = reputationLabel(Number(stats.reputation ?? 100));
 
     $('#account-info-list').innerHTML = [
@@ -571,7 +571,7 @@
       accountInfoCard('i-warning', 'Предупреждения', String(stats.warnings || 0), 'Получено в беседах'),
       accountInfoCard(
         'i-diamond',
-        'Premium',
+        'Премиум',
         user.premium ? 'Активен' : 'Неактивен',
         user.premium_lifetime ? 'Бессрочный доступ' : user.premium_until ? `До ${new Date(user.premium_until).toLocaleDateString('ru-RU')}` : 'Подписка не активна',
         'user-premium',
@@ -599,17 +599,17 @@
     const profile = state.profile;
     setChatAvatar($('#profile-avatar'), {...profile, avatar_url: profile.avatar_url || currentChat()?.avatar_url});
     $('#profile-title').textContent = profile.title;
-    $('#profile-username').textContent = profile.username ? `@${profile.username} · Telegram-группа` : `ID: ${profile.id}`;
+    $('#profile-username').textContent = profile.username ? `@${profile.username} · Telegram-группа` : `идентификатор: ${profile.id}`;
     const owner = profile.owner;
-    const ownerName = owner ? (owner.full_name || owner.first_name || `ID ${owner.id}`) : 'Не определён';
+    const ownerName = owner ? (owner.full_name || owner.first_name || `идентификатор ${owner.id}`) : 'Не определён';
     const premiumSubtitle = state.premiumStatus?.source === 'owner'
-      ? 'Получен автоматически от Premium создателя группы'
-      : profile.premium ? 'Premium куплен для группы' : 'Premium не активен';
+      ? 'Получен автоматически от Премиум создателя группы'
+      : profile.premium ? 'Премиум куплен для группы' : 'Премиум не активен';
     $('#profile-info-list').innerHTML = [
       profileRow('i-users', 'Участники', 'Открыть полный список участников', String(profile.members ?? state.members.length), 'members'),
       profileRow('i-crown', 'Владелец', 'Открыть данные создателя группы', ownerName, 'owner'),
-      profileRow('i-diamond', 'AniGuard Premium', premiumSubtitle, profile.premium ? 'Активен' : 'Неактивен', 'premium'),
-      profileRow('i-id', 'Telegram ID', 'Идентификатор выбранной группы', String(profile.id)),
+      profileRow('i-diamond', 'AniGuard Премиум', premiumSubtitle, profile.premium ? 'Активен' : 'Неактивен', 'premium'),
+      profileRow('i-id', 'Telegram идентификатор', 'Идентификатор выбранной группы', String(profile.id)),
     ].join('');
     $('#profile-quick-settings').innerHTML = [
       profileRow('i-rule', 'Правила группы', 'Создать или изменить опубликованные правила', `${state.rulesConfig?.rules?.length || 0}`, 'rules'),
@@ -645,7 +645,7 @@
     $$('[data-automod-key]').forEach(input => {
       input.checked = Boolean(state.settings[input.dataset.automodKey]);
     });
-    $('#moderation-premium-state').textContent = premiumAvailable() ? 'Premium активен' : 'Обычный доступ';
+    $('#moderation-premium-state').textContent = premiumAvailable() ? 'Премиум активен' : 'Обычный доступ';
   }
 
 
@@ -747,7 +747,7 @@
       content.innerHTML = `
         <div class="account-action-card"><h3>Оформление</h3><p>Переключайте тему независимо от темы Telegram. Выбор сохраняется на устройстве.</p></div>
         <button class="telegram-row pressable" type="button" data-toggle-theme-from-settings><span class="row-icon account-menu-icon settings"><svg><use href="#i-menu-settings"></use></svg></span><span class="row-copy"><b>Светлая или тёмная тема</b><small>Текущая тема: ${document.documentElement.dataset.theme === 'dark' ? 'тёмная' : 'светлая'}</small></span><svg class="chevron"><use href="#i-chevron-right"></use></svg></button>
-        <div class="account-action-card"><h3>Данные аккаунта</h3><p>Имя, фамилия, ID, Premium и баланс загружаются с сервера. Права и баланс нельзя изменить через код страницы.</p></div>`;
+        <div class="account-action-card"><h3>Данные аккаунта</h3><p>Имя, фамилия, идентификатор, Премиум и баланс загружаются с сервера. Права и баланс нельзя изменить через код страницы.</p></div>`;
     } else if (action === 'advertising') {
       title.textContent = 'Реклама';
       subtitle.textContent = 'Размещения в экосистеме AniGuard';
@@ -758,10 +758,10 @@
       title.textContent = 'FAQ';
       subtitle.textContent = 'Часто задаваемые вопросы';
       content.innerHTML = `
-        <details class="faq-item" open><summary>Как подключить беседу?</summary><p>Добавьте AniGuard администратором. Если регистрация не выполнилась автоматически, отправьте в группе команду <code>/register_chat</code>.</p></details>
+        <details class="faq-item" open><summary>Как подключить беседу?</summary><p>Добавьте AniGuard администратором. Если регистрация не выполнилась автоматически, нажмите кнопку «Зарегистрировать беседу» в сообщении AniGuard.</p></details>
         <details class="faq-item"><summary>Для чего нужен AniCoin?</summary><p>AniCoin используется в магазине, кейсах, оформлении профиля и игровых механиках.</p></details>
-        <details class="faq-item"><summary>Почему ник золотой?</summary><p>Золотой или жёлтый ник отображается только у пользователя с активным Premium. У обычного аккаунта ник серо-синий.</p></details>
-        <details class="faq-item"><summary>Как определяется статистика?</summary><p>Уровни, рейтинг и репутация рассчитываются сервером по активности, XP, числу бесед и предупреждениям.</p></details>`;
+        <details class="faq-item"><summary>Почему ник золотой?</summary><p>Золотой или жёлтый ник отображается только у пользователя с активным Премиум. У обычного аккаунта ник серо-синий.</p></details>
+        <details class="faq-item"><summary>Как определяется статистика?</summary><p>Уровни, рейтинг и репутация рассчитываются сервером по активности, опыту, числу бесед и предупреждениям.</p></details>`;
     }
     if (!dialog.open) dialog.showModal();
   }
@@ -781,18 +781,18 @@
     } catch (error) {
       state.settings[key] = previous;
       if (sourceInput) sourceInput.checked = Boolean(previous);
-      if (/Premium/i.test(error.message)) openPremiumDialog(error.message);
+      if (/Премиум/i.test(error.message)) openPremiumDialog(error.message);
       else notify(error.message, true);
     }
   }
 
-  function openPremiumDialog(message = 'Эта функция доступна только с AniGuard Premium.') {
+  function openPremiumDialog(message = 'Эта функция доступна только с AniGuard Премиум.') {
     $('#premium-dialog-text').textContent = message;
     $('#premium-dialog').showModal();
   }
 
   function renderReports(reports) {
-    $('#reports-list').innerHTML = reports.length ? reports.map(report => `<article class="list-card" data-report-id="${report.id}"><div>${icon('i-report')}<h3>Жалоба AG-${report.id}</h3><p>User ID: ${report.target_id} · ${escapeHtml(report.reason)} · ${new Date(report.created_at).toLocaleString('ru-RU')}</p></div><div class="actions"><button class="secondary report-decision" data-decision="dismiss">Отклонить</button><button class="secondary report-decision" data-decision="warn">Пред</button><button class="secondary report-decision" data-decision="mute">Мут</button><button class="danger report-decision" data-decision="ban">Бан</button></div></article>`).join('') : '<article class="card muted">Открытых жалоб нет.</article>';
+    $('#reports-list').innerHTML = reports.length ? reports.map(report => `<article class="list-card" data-report-id="${report.id}"><div>${icon('i-report')}<h3>Жалоба AG-${report.id}</h3><p>User идентификатор: ${report.target_id} · ${escapeHtml(report.reason)} · ${new Date(report.created_at).toLocaleString('ru-RU')}</p></div><div class="actions"><button class="secondary report-decision" data-decision="dismiss">Отклонить</button><button class="secondary report-decision" data-decision="warn">Пред</button><button class="secondary report-decision" data-decision="mute">Мут</button><button class="danger report-decision" data-decision="ban">Бан</button></div></article>`).join('') : '<article class="card muted">Открытых жалоб нет.</article>';
   }
 
   function renderRp(rows) {
@@ -820,7 +820,7 @@
   }
 
   function renderGame(rows) {
-    $('#game-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-game-id="${row.id}"><div>${icon('i-game')}<h3>${escapeHtml(row.name)} <span class="muted">— ${escapeHtml(row.trigger)}</span></h3><p>${escapeHtml(row.command_type)} · +${row.reward_xp} XP · +${row.reward_coins} AniCoin · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary game-edit">Редактировать</button><button class="secondary game-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger game-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">Игровых команд пока нет.</article>';
+    $('#game-list').innerHTML = rows.length ? rows.map(row => `<article class="list-card" data-game-id="${row.id}"><div>${icon('i-game')}<h3>${escapeHtml(row.name)} <span class="muted">— ${escapeHtml(row.trigger)}</span></h3><p>${escapeHtml(row.command_type)} · +${row.reward_xp} опыта · +${row.reward_coins} AniCoin · кулдаун ${row.cooldown_seconds} сек.</p></div><div class="actions"><button class="secondary game-edit">Редактировать</button><button class="secondary game-toggle" data-enabled="${row.enabled}">${row.enabled ? 'Отключить' : 'Включить'}</button><button class="danger game-delete">Удалить</button></div></article>`).join('') : '<article class="card muted">Игровых команд пока нет.</article>';
   }
 
   function fieldHtml(field) {
@@ -834,7 +834,7 @@
   }
 
   function renderSettingsStructure() {
-    $('#settings-list').innerHTML = settingGroups.map(group => `<details class="setting-group" data-search="${escapeHtml(group.keywords)}"><summary><div class="section-title">${icon(group.icon)}<div><h2>${escapeHtml(group.title)}</h2><p>${group.premium ? 'Premium-модуль' : 'Открыть настройки'}</p></div></div></summary><div class="accordion-body">${group.fields.map(fieldHtml).join('')}</div></details>`).join('');
+    $('#settings-list').innerHTML = settingGroups.map(group => `<details class="setting-group" data-search="${escapeHtml(group.keywords)}"><summary><div class="section-title">${icon(group.icon)}<div><h2>${escapeHtml(group.title)}</h2><p>${group.premium ? 'Премиум-модуль' : 'Открыть настройки'}</p></div></div></summary><div class="accordion-body">${group.fields.map(fieldHtml).join('')}</div></details>`).join('');
   }
 
   function renderSettingsValues() {
@@ -864,7 +864,7 @@
 
   function renderPlans() {
     const label = state.premiumStatus?.active ? 'Продлить' : 'Купить';
-    $('#plans-list').innerHTML = state.plans.map(plan => `<article class="plan ${plan.code === 'season' ? 'recommended' : ''}"><span class="badge">${escapeHtml(plan.badge)}</span><h2>${escapeHtml(plan.title)}</h2><div class="price">${plan.stars} Stars</div><p>${escapeHtml(plan.description)}</p><button class="primary buy-plan" data-plan="${plan.code}">${label} на ${plan.days} дней</button></article>`).join('');
+    $('#plans-list').innerHTML = state.plans.map(plan => `<article class="plan ${plan.code === 'season' ? 'recommended' : ''}"><span class="badge">${escapeHtml(plan.badge)}</span><h2>${escapeHtml(plan.title)}</h2><div class="price">${plan.stars} звёзд</div><p>${escapeHtml(plan.description)}</p><button class="primary buy-plan" data-plan="${plan.code}">${label} на ${plan.days} дней</button></article>`).join('');
   }
 
   function formatRemaining(seconds) {
@@ -878,22 +878,22 @@
   function updatePremiumStatus() {
     const status = state.premiumStatus;
     if (!status) return;
-    if (status.source === 'owner') $('#premium-status').textContent = 'Группа автоматически получила Premium от создателя';
-    else if (status.active) $('#premium-status').textContent = status.lifetime ? 'Premium группы активен бессрочно' : `Premium группы активен до ${new Date(status.until).toLocaleString('ru-RU')}`;
-    else $('#premium-status').textContent = 'Premium не активен';
+    if (status.source === 'owner') $('#premium-status').textContent = 'Группа автоматически получила Премиум от создателя';
+    else if (status.active) $('#premium-status').textContent = status.lifetime ? 'Премиум группы активен бессрочно' : `Премиум группы активен до ${new Date(status.until).toLocaleString('ru-RU')}`;
+    else $('#premium-status').textContent = 'Премиум не активен';
   }
 
   function renderPremiumDetails() {
     const status = state.premiumStatus;
     if (!status) return;
-    const sourceNames = {owner:'Premium создателя',group:'Premium группы',user:'Premium администратора',none:'Не активен'};
+    const sourceNames = {owner:'Премиум создателя',group:'Премиум группы',user:'Премиум администратора',none:'Не активен'};
     $('#premium-details').innerHTML = [
       ['Статус', status.active ? 'Активен' : 'Неактивен'],
       ['Источник', sourceNames[status.source] || status.source],
       ['Осталось', status.active ? formatRemaining(status.remaining_seconds) : '—'],
     ].map(([label,value]) => `<div class="premium-detail"><small>${escapeHtml(label)}</small><b>${escapeHtml(value)}</b></div>`).join('');
     const ownerNote = status.source === 'owner' && status.owner
-      ? `<div class="owner-source-note">Premium действует, пока подписка создателя ${escapeHtml(status.owner.full_name || status.owner.first_name)} активна.</div>` : '';
+      ? `<div class="owner-source-note">Премиум действует, пока подписка создателя ${escapeHtml(status.owner.full_name || status.owner.first_name)} активна.</div>` : '';
     $('#premium-details').insertAdjacentHTML('beforeend', ownerNote);
     $('#premium-features').innerHTML = (status.features || []).map(feature => `<span>${escapeHtml(feature)}</span>`).join('');
     renderPlans();
@@ -903,7 +903,7 @@
   function openAction(name) {
     const action = actionDefinitions.find(item => item.action === name);
     if (!action) return;
-    if (action.premium && !premiumAvailable()) { openPremiumDialog('Для действия «' + action.title + '» нужен AniGuard Premium.'); return; }
+    if (action.premium && !premiumAvailable()) { openPremiumDialog('Для действия «' + action.title + '» нужен AniGuard Премиум.'); return; }
     state.currentAction = action;
     $('#action-title').textContent = action.title;
     $('#action-description').textContent = action.description;
@@ -944,7 +944,7 @@
 
   async function createCustom() {
     try {
-      if (!premiumAvailable()) throw new Error('Конструктор кастомных команд доступен с Premium');
+      if (!premiumAvailable()) throw new Error('Конструктор кастомных команд доступен с Премиум');
       const action = $('#custom-action').value;
       const timedActions = new Set(['mute','ban','quarantine','restrict_media','restrict_links','restrict_commands']);
       const duration = timedActions.has(action) ? parseDurationText($('#custom-duration').value) : null;
@@ -1042,7 +1042,7 @@
     try {
       const result = await api(`/api/chats/${state.chatId}/premium/invoice`, {method:'POST', body:JSON.stringify({plan_code:code})});
       if (!tg?.openInvoice) throw new Error('Оплата доступна только внутри Telegram');
-      tg.openInvoice(result.invoice_url, status => { if (status === 'paid') { notify('Оплата прошла. Premium активируется автоматически.'); setTimeout(loadChat, 1200); } else if (status === 'failed') notify('Оплата не прошла.', true); });
+      tg.openInvoice(result.invoice_url, status => { if (status === 'paid') { notify('Оплата прошла. Премиум активируется автоматически.'); setTimeout(loadChat, 1200); } else if (status === 'failed') notify('Оплата не прошла.', true); });
     } catch (error) { notify(error.message, true); }
   }
 
@@ -1058,7 +1058,7 @@
     const verb = action === 'ban' ? 'заблокировать' : 'удалить из группы';
     if (!await askConfirm(`Действительно ${verb} ${member.full_name || member.first_name}?`)) return;
     try {
-      const payload = {action, target_id:member.id, reason:'Действие администратора через Mini App'};
+      const payload = {action, target_id:member.id, reason:'Действие администратора через мини-приложение'};
       if (action === 'ban') payload.duration_seconds = 0;
       await api(`/api/chats/${state.chatId}/actions`, {method:'POST', body:JSON.stringify(payload)});
       notify(action === 'ban' ? 'Участник заблокирован.' : 'Участник удалён из группы.');
@@ -1069,18 +1069,18 @@
   async function showMemberDetails(memberId) {
     try {
       const member = await api(`/api/chats/${state.chatId}/members/${memberId}`);
-      const username = member.username ? `@${member.username}` : 'Юзернейм отсутствует';
+      const username = member.username ? `@${member.username}` : 'Имя пользователя отсутствует';
       const date = value => value ? new Date(value).toLocaleString('ru-RU') : 'Нет';
       $('#member-details').innerHTML = `<article class="member-details-card">
         ${avatarHtml(member, true)}
         <h2>${escapeHtml(member.full_name || member.first_name || 'Без имени')}</h2>
-        <p class="muted">ID: ${member.id}</p><p>${escapeHtml(username)}</p>
+        <p class="muted">идентификатор: ${member.id}</p><p>${escapeHtml(username)}</p>
         <div class="detail-grid">
           <div class="detail-item"><small>Роль</small><b>${escapeHtml(member.role)}</b></div>
           <div class="detail-item"><small>Статус Telegram</small><b>${escapeHtml(member.telegram?.status || 'неизвестен')}</b></div>
           <div class="detail-item"><small>Предупреждения</small><b>${member.warnings}</b></div>
           <div class="detail-item"><small>Сообщения</small><b>${member.messages}</b></div>
-          <div class="detail-item"><small>XP</small><b>${member.xp}</b></div>
+          <div class="detail-item"><small>Опыт</small><b>${member.xp}</b></div>
           <div class="detail-item"><small>AniCoin</small><b>${member.coins}</b></div>
           <div class="detail-item"><small>Вступил</small><b>${escapeHtml(date(member.joined_at))}</b></div>
           <div class="detail-item"><small>Последняя активность</small><b>${escapeHtml(date(member.last_seen_at))}</b></div>
@@ -1096,12 +1096,12 @@
   function showOwnerDetails() {
     const owner = state.profile?.owner;
     if (!owner) return notify('Telegram не вернул данные владельца.', true);
-    $('#owner-details').innerHTML = `<article class="member-details-card">${avatarHtml(owner, true)}<h2>${escapeHtml(owner.full_name || owner.first_name || 'Без имени')}</h2><p class="muted">ID: ${owner.id}</p><p>${owner.username ? '@' + escapeHtml(owner.username) : 'Юзернейм отсутствует'}</p><div class="owner-source-note">Создатель Telegram-группы. Premium этого аккаунта автоматически распространяется на группу до окончания подписки.</div></article>`;
+    $('#owner-details').innerHTML = `<article class="member-details-card">${avatarHtml(owner, true)}<h2>${escapeHtml(owner.full_name || owner.first_name || 'Без имени')}</h2><p class="muted">идентификатор: ${owner.id}</p><p>${owner.username ? '@' + escapeHtml(owner.username) : 'Имя пользователя отсутствует'}</p><div class="owner-source-note">Создатель Telegram-группы. Премиум этого аккаунта автоматически распространяется на группу до окончания подписки.</div></article>`;
     $('#owner-dialog').showModal();
   }
 
   function openBasicEditor(key) {
-    if (!premiumAvailable()) return openPremiumDialog('Редактор основных команд доступен только с AniGuard Premium.');
+    if (!premiumAvailable()) return openPremiumDialog('Редактор основных команд доступен только с AniGuard Премиум.');
     const command = state.basicCommands.find(item => item.key === key);
     if (!command) return;
     state.editingBasicKey = key;
@@ -1244,7 +1244,7 @@
     if (!state.user?.is_bot_admin) return;
     try {
       const [overview, logs] = await Promise.all([api('/api/admin/overview'), api('/api/admin/logs?limit=50')]);
-      const metrics = [['i-user','Пользователи',overview.users],['i-shield','Группы',overview.chats],['i-premium','Premium',overview.active_premium],['i-ban','Блокировки',overview.blocked],['i-command','Кастомные',overview.custom_commands]];
+      const metrics = [['i-user','Пользователи',overview.users],['i-shield','Группы',overview.chats],['i-premium','Премиум',overview.active_premium],['i-ban','Блокировки',overview.blocked],['i-command','Кастомные',overview.custom_commands]];
       $('#admin-metrics').innerHTML = metrics.map(([ic,label,value]) => `<div class="metric">${iconSmall(ic)}<span>${label}</span><strong>${value}</strong></div>`).join('');
       $('#admin-logs').innerHTML = logs.length ? logs.map(row => `<div class="list-row"><b>${escapeHtml(row.action)}</b><p>${escapeHtml(row.entity_type || '')} ${row.entity_id ?? ''} · ${new Date(row.created_at).toLocaleString('ru-RU')}</p></div>`).join('') : '<p class="muted">Действий пока нет.</p>';
       await searchAdminEntities();
@@ -1261,13 +1261,13 @@
   }
 
   function adminEntityHtml(type, row) {
-    const premium = row.premium_permanent ? 'Premium навсегда' : row.premium_until ? `Premium до ${new Date(row.premium_until).toLocaleDateString('ru-RU')}` : 'Без Premium';
-    return `<article class="list-card admin-entity" data-entity-type="${type}" data-entity-id="${row.id}"><div>${icon(type === 'user' ? 'i-user' : 'i-shield')}<h3>${escapeHtml(row.title)}${row.username ? ` · @${escapeHtml(row.username)}` : ''}</h3><p>ID: ${row.id} · <span class="${row.premium_until || row.premium_permanent ? 'status-good' : ''}">${premium}</span> · <span class="${row.blocked ? 'status-bad' : 'status-good'}">${row.blocked ? 'заблокирован' : 'доступ открыт'}</span></p>${row.block_reason ? `<p>Причина: ${escapeHtml(row.block_reason)}</p>` : ''}</div><div class="admin-controls"><input class="control admin-days" type="number" min="0" max="3650" value="30" title="Дней"><label class="switch-line"><input class="admin-permanent" type="checkbox"><span>Навсегда</span></label><button class="secondary admin-grant">Выдать Premium</button><button class="secondary admin-revoke">Снять Premium</button><input class="control admin-block-reason" placeholder="Причина блокировки"><input class="control admin-block-duration" placeholder="Срок: пусто = навсегда"><button class="${row.blocked ? 'secondary admin-unblock' : 'danger admin-block'}">${row.blocked ? 'Разблокировать' : 'Заблокировать'}</button></div></article>`;
+    const premium = row.premium_permanent ? 'Премиум навсегда' : row.premium_until ? `Премиум до ${new Date(row.premium_until).toLocaleDateString('ru-RU')}` : 'Без Премиум';
+    return `<article class="list-card admin-entity" data-entity-type="${type}" data-entity-id="${row.id}"><div>${icon(type === 'user' ? 'i-user' : 'i-shield')}<h3>${escapeHtml(row.title)}${row.username ? ` · @${escapeHtml(row.username)}` : ''}</h3><p>идентификатор: ${row.id} · <span class="${row.premium_until || row.premium_permanent ? 'status-good' : ''}">${premium}</span> · <span class="${row.blocked ? 'status-bad' : 'status-good'}">${row.blocked ? 'заблокирован' : 'доступ открыт'}</span></p>${row.block_reason ? `<p>Причина: ${escapeHtml(row.block_reason)}</p>` : ''}</div><div class="admin-controls"><input class="control admin-days" type="number" min="0" max="3650" value="30" title="Дней"><label class="switch-line"><input class="admin-permanent" type="checkbox"><span>Навсегда</span></label><button class="secondary admin-grant">Выдать Премиум</button><button class="secondary admin-revoke">Снять Премиум</button><input class="control admin-block-reason" placeholder="Причина блокировки"><input class="control admin-block-duration" placeholder="Срок: пусто = навсегда"><button class="${row.blocked ? 'secondary admin-unblock' : 'danger admin-block'}">${row.blocked ? 'Разблокировать' : 'Заблокировать'}</button></div></article>`;
   }
 
   async function adminPremium(card, revoke = false) {
     const payload = {entity_type:card.dataset.entityType, entity_id:Number(card.dataset.entityId), days:revoke ? 0 : Number($('.admin-days',card).value), permanent:revoke ? false : $('.admin-permanent',card).checked, plan:'admin', note:'Выдано через глобальную панель'};
-    try { await api('/api/admin/premium', {method:'POST', body:JSON.stringify(payload)}); notify(revoke ? 'Premium снят.' : 'Premium выдан.'); await loadAdmin(); }
+    try { await api('/api/admin/premium', {method:'POST', body:JSON.stringify(payload)}); notify(revoke ? 'Премиум снят.' : 'Премиум выдан.'); await loadAdmin(); }
     catch (error) { notify(error.message, true); }
   }
 
@@ -1366,7 +1366,7 @@
         try {
           await api(`/api/chats/${state.chatId}/reports/${cardReport.dataset.reportId}/decision`, {
             method:'POST',
-            body:JSON.stringify({decision:decision.dataset.decision, duration_seconds:604800, reason:'Решение из Mini App'}),
+            body:JSON.stringify({decision:decision.dataset.decision, duration_seconds:604800, reason:'Решение из мини-приложение'}),
           });
           notify('Решение выполнено.');
           await loadChat();
@@ -1442,7 +1442,7 @@
       if (automodInput) {
         if (automodInput.dataset.premium === 'true' && automodInput.checked && !premiumAvailable()) {
           automodInput.checked = false;
-          openPremiumDialog(`Функция «${automodInput.closest('.automod-row').querySelector('.automod-title').textContent}» доступна с Premium.`);
+          openPremiumDialog(`Функция «${automodInput.closest('.automod-row').querySelector('.automod-title').textContent}» доступна с Премиум.`);
           return;
         }
         await saveSettingKey(automodInput.dataset.automodKey, automodInput.checked, automodInput);
@@ -1458,7 +1458,7 @@
       const premiumSetting = event.target.closest('[data-premium-setting="true"]');
       if (premiumSetting && premiumSetting.type === 'checkbox' && premiumSetting.checked && !premiumAvailable()) {
         premiumSetting.checked = false;
-        openPremiumDialog('Эта настройка доступна только с AniGuard Premium.');
+        openPremiumDialog('Эта настройка доступна только с AniGuard Премиум.');
       }
     });
 

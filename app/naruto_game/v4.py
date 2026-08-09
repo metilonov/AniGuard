@@ -67,7 +67,7 @@ async def command_center_text(session: AsyncSession, user_id: int) -> str:
         alerts.append("❤️ здоровье ниже 50%")
     alert_text = " · ".join(alerts) if alerts else "срочных угроз нет"
     return (
-        "🌐 <b>Командный центр MMO V4</b>\n\n"
+        "🌐 <b>Командный центр мира шиноби</b>\n\n"
         f"🥷 {profile.name} · уровень {profile.level} · {profile.ninja_rank}\n"
         f"❤️ {profile.hp}/{profile.max_hp} · 🔵 {profile.chakra}/{profile.max_chakra} · ⚡ {profile.energy}/100\n"
         f"🪙 {profile.ryo:,} рё · 🏆 {profile.arena_rating}\n\n"
@@ -93,7 +93,7 @@ async def hub_text(session: AsyncSession, user_id: int, hub: str) -> str:
         ),
         "social": (
             "👥 <b>Сообщество</b>\n\n"
-            "Кланы, друзья, наставничество, MMO-рейтинг, поселения и социальные системы."
+            "Кланы, друзья, наставничество, рейтинг мира шиноби, поселения и социальные системы."
         ),
         "economy": (
             "💰 <b>Экономика</b>\n\n"
@@ -104,7 +104,7 @@ async def hub_text(session: AsyncSession, user_id: int, hub: str) -> str:
             "Тренировки, экзамены, наставники, профессии, исследования техник и наследие."
         ),
     }
-    base = texts.get(hub, "🌐 <b>MMO V4</b>")
+    base = texts.get(hub, "🌐 <b>Мир шиноби</b>")
     return f"{base}\n\n⭐ Уровень: {profile.level} · ⚡ Энергия: {profile.energy}/100"
 
 
@@ -167,7 +167,7 @@ async def combat_readiness_text(session: AsyncSession, user_id: int) -> str:
     active = "⚔️ Активный бой уже идёт" if battle else "✅ Активного боя нет"
     return (
         "⚔️ <b>Боевая готовность</b>\n\n"
-        f"❤️ HP: {profile.hp}/{profile.max_hp}\n"
+        f"❤️ Здоровье: {profile.hp}/{profile.max_hp}\n"
         f"🔵 Чакра: {profile.chakra}/{profile.max_chakra}\n"
         f"⚡ Энергия: {profile.energy}/100\n"
         f"📊 Готовность: <b>{readiness}%</b>\n"
@@ -223,7 +223,7 @@ async def economy_center_text(session: AsyncSession, user_id: int) -> str:
         clan = await session.get(NinjaClan, member.clan_id)
         clan_treasury = int(clan.treasury if clan else 0)
     return (
-        "💰 <b>Экономический центр MMO V4</b>\n\n"
+        "💰 <b>Экономический центр мира шиноби</b>\n\n"
         f"🪙 Баланс: <b>{profile.ryo:,} рё</b>\n"
         f"💎 Кристаллы: {profile.chakra_crystals}\n"
         f"🏪 Активных лотов на рынке: {lots}\n"
@@ -277,7 +277,7 @@ async def social_center_text(session: AsyncSession, user_id: int) -> str:
         "👥 <b>Социальный центр</b>\n\n"
         f"🥷 {profile.name}\n"
         f"{text}\n\n"
-        "Дружба, наставничество, клан и MMO-рейтинг вынесены в отдельные ветки."
+        "Дружба, наставничество, клан и рейтинг мира шиноби вынесены в отдельные ветки."
     )
 
 
@@ -299,7 +299,7 @@ async def mmo_v4_text(session: AsyncSession, user_id: int) -> str:
     profile = await require_profile(session, user_id)
     recommendations = await recommendations_text(session, user_id)
     return (
-        "🌐 <b>MMO V4 — глобальное расширение</b>\n\n"
+        "🌐 <b>Мир шиноби — глобальное расширение</b>\n\n"
         "• новая многоуровневая навигация без повторяющихся клавиатур;\n"
         "• безопасные экраны перед ежедневками, миссиями, ареной и рейдом;\n"
         "• боевая готовность и экономический центр;\n"

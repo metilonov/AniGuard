@@ -1,6 +1,6 @@
 # No-groups account-first navigation v15
 
-When a Telegram user has no connected groups, Mini App opens the user account page immediately.
+When a Telegram user has no connected groups, мини-приложение opens the user account page immediately.
 
 The bottom navigation remains visible with exactly two global sections:
 

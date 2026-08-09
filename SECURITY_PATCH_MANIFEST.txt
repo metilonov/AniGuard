@@ -1,0 +1,44 @@
+AniGuard 6.0.1 SECURITY HARDENED
+Изменённых/новых файлов: 39
+Удалённых файлов: 0
+
+Изменённые/новые файлы:
+- .env.example
+- .github/dependabot.yml
+- .github/workflows/security.yml
+- .gitignore
+- SECURITY.md
+- SECURITY_AUDIT_V6_0_1.md
+- alembic/versions/v601_001_security_hardening.py
+- app/api.py
+- app/bot.py
+- app/config.py
+- app/db.py
+- app/feature_services.py
+- app/http_security.py
+- app/integrations/runtime.py
+- app/main.py
+- app/media_safety.py
+- app/models.py
+- app/moderation_v2/url_safety.py
+- app/payment_security.py
+- app/plugins/registry.py
+- app/premium_account.py
+- app/security.py
+- app/services.py
+- app/static/admin.html
+- app/static/index.html
+- app/static/shinobi_world_v60.html
+- app/store.py
+- app/upload_security.py
+- app/url_validation.py
+- app/v55_api.py
+- app/v60_api.py
+- docker-compose.yml
+- requirements.txt
+- start.py
+- tests/test_global_patch_v23.py
+- tests/test_naruto_mmo_v4_ui.py
+- tests/test_security_hardening_v601.py
+- tests/test_store_rules.py
+- tests/test_ui_v232.py

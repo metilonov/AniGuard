@@ -148,7 +148,7 @@
   function premiumCard(scope) {
     const isAccount = scope === 'account';
     const target = isAccount ? 'premium-account' : 'premium';
-    const title = isAccount ? 'Premium аккаунта' : 'Premium группы';
+    const title = isAccount ? 'Премиум аккаунта' : 'Премиум группы';
     const description = isAccount
       ? 'Для аккаунта и всех бесед, где вы являетесь создателем.'
       : 'Отдельная подписка только для выбранной беседы.';
@@ -172,7 +172,7 @@
 
     const oldCard = [...grid.querySelectorAll('.shop-card')].find(card => {
       if (card.dataset.premiumShop) return false;
-      return card.matches('[data-view="premium"]') || card.querySelector('h3')?.textContent?.trim() === 'Premium';
+      return card.matches('[data-view="premium"]') || card.querySelector('h3')?.textContent?.trim() === 'Премиум';
     });
     if (!oldCard) return false;
 
@@ -199,18 +199,18 @@
         <span class="premium-hero-icon"><svg><use href="#i-diamond"></use></svg></span>
         <div>
           <span class="premium-chip">ПОДПИСКА АККАУНТА</span>
-          <h1>Premium аккаунта</h1>
+          <h1>Премиум аккаунта</h1>
           <p id="premium-account-status">Проверка статуса…</p>
         </div>
       </div>
-      <div class="premium-scope-note"><b>Одна подписка на аккаунт.</b> Premium автоматически работает во всех беседах, где этот аккаунт является создателем. Для чужих бесед администратора подписка не наследуется.</div>
+      <div class="premium-scope-note"><b>Одна подписка на аккаунт.</b> Премиум автоматически работает во всех беседах, где этот аккаунт является создателем. Для чужих бесед администратора подписка не наследуется.</div>
       <div id="premium-account-details" class="premium-account-details"></div>
       <div id="premium-account-plans" class="plans" data-premium-plans="account"></div>
       <article class="card">
         <h2>Что входит</h2>
         <div class="feature-grid">
-          <span>Все Premium-функции аккаунта</span>
-          <span>Premium во всех созданных беседах</span>
+          <span>Все Премиум-функции аккаунта</span>
+          <span>Премиум во всех созданных беседах</span>
           <span>Расширенная автомодерация</span>
           <span>Повышенные лимиты</span>
         </div>
@@ -228,7 +228,7 @@
     panel.dataset.premiumGroupPanel = '1';
     const hero = panel.querySelector('.premium-hero');
     const title = hero?.querySelector('h1');
-    if (title) title.textContent = 'Premium группы';
+    if (title) title.textContent = 'Премиум группы';
     const chip = hero?.querySelector('.premium-chip');
     if (chip) chip.textContent = 'ПОДПИСКА ГРУППЫ';
 
@@ -274,17 +274,17 @@
 
   function accountStatusText() {
     const status = state.accountStatus;
-    if (!status?.active) return 'Premium аккаунта не активен';
-    if (status.lifetime) return 'Premium аккаунта активен бессрочно';
+    if (!status?.active) return 'Премиум аккаунта не активен';
+    if (status.lifetime) return 'Премиум аккаунта активен бессрочно';
     return `Активен до ${formatDate(status.until)}`;
   }
 
   function groupStatusText() {
     if (!currentChatId()) return 'Сначала выберите беседу';
     const status = state.groupStatus;
-    if (!status?.active) return 'Premium группы не активен';
-    if (status.source === 'owner') return 'Premium действует от аккаунта создателя';
-    if (status.lifetime) return 'Premium группы активен бессрочно';
+    if (!status?.active) return 'Премиум группы не активен';
+    if (status.source === 'owner') return 'Премиум действует от аккаунта создателя';
+    if (status.lifetime) return 'Премиум группы активен бессрочно';
     return `Активен до ${formatDate(status.until)}`;
   }
 
@@ -308,7 +308,7 @@
         <p>${escapeHtml(plan.description)}</p>
         ${Number(plan.discount_percent) > 0 ? `<span class="premium-saving">Скидка ${Number(plan.discount_percent)}%</span>` : ''}
         <button class="primary ${buyClass}" type="button" data-premium-plan="${escapeHtml(plan.code)}" data-premium-plan-scope="${scope}" ${noChat ? 'disabled' : ''}>
-          Купить Premium ${noun}
+          Купить Премиум ${noun}
         </button>
       </article>`).join('');
   }
@@ -323,7 +323,7 @@
       const details = document.querySelector('#premium-account-details');
       if (details) {
         details.innerHTML = detailCards([
-          ['Тип покупки', 'Premium аккаунта'],
+          ['Тип покупки', 'Премиум аккаунта'],
           ['Статус', status?.active ? 'Активен' : 'Неактивен'],
           ['Действует до', status?.lifetime ? 'Бессрочно' : formatDate(status?.until)],
         ]);
@@ -344,13 +344,13 @@
       const details = document.querySelector('#premium-details');
       if (details) {
         const sourceNames = {
-          owner: 'Premium аккаунта создателя',
-          group: 'Отдельный Premium группы',
-          user: 'Premium администратора',
+          owner: 'Премиум аккаунта создателя',
+          group: 'Отдельный Премиум группы',
+          user: 'Премиум администратора',
           none: 'Не активен',
         };
         details.innerHTML = detailCards([
-          ['Тип покупки', 'Premium группы'],
+          ['Тип покупки', 'Премиум группы'],
           ['Статус', status?.active ? 'Активен' : 'Неактивен'],
           ['Источник', sourceNames[status?.source] || 'Не активен'],
         ]);
@@ -371,7 +371,7 @@
         };
       }
     } catch (error) {
-      console.warn('Premium catalog fallback:', error);
+      console.warn('Премиум catalog fallback:', error);
     }
   }
 
@@ -380,7 +380,7 @@
       state.accountStatus = await request('/api/premium/account/status');
     } catch (error) {
       state.accountStatus = null;
-      console.warn('Premium account status unavailable:', error);
+      console.warn('Премиум account status unavailable:', error);
     }
   }
 
@@ -394,7 +394,7 @@
       state.groupStatus = await request(`/api/chats/${chatId}/premium/status`);
     } catch (error) {
       state.groupStatus = null;
-      console.warn('Premium group status unavailable:', error);
+      console.warn('Премиум group status unavailable:', error);
     }
   }
 
@@ -421,7 +421,7 @@
   async function buy(scope, planCode, button) {
     const chatId = currentChatId();
     if (scope === 'group' && !chatId) {
-      notify('Сначала выберите беседу для покупки Premium группы.', true);
+      notify('Сначала выберите беседу для покупки Премиум группы.', true);
       return;
     }
 
@@ -437,8 +437,8 @@
       if (!invoice?.invoice_url) throw new Error('Сервер не вернул ссылку на оплату');
 
       const successText = scope === 'account'
-        ? 'Premium аккаунта активирован.'
-        : 'Premium выбранной группы активирован.';
+        ? 'Премиум аккаунта активирован.'
+        : 'Премиум выбранной группы активирован.';
 
       if (tg?.openInvoice) {
         tg.openInvoice(invoice.invoice_url, async paymentStatus => {
@@ -490,7 +490,7 @@
       if (!currentChatId()) {
         event.preventDefault();
         event.stopImmediatePropagation();
-        notify('Подключите или выберите беседу для Premium группы.', true);
+        notify('Подключите или выберите беседу для Премиум группы.', true);
         return;
       }
       setTimeout(() => {

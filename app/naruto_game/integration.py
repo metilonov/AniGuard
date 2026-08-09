@@ -9,18 +9,20 @@ from aiogram.types import BotCommand, BotCommandScopeChat
 from . import models as _models  # noqa: F401
 from . import v3_models as _v3_models  # noqa: F401
 from . import v55_models as _v55_models  # noqa: F401
+from .v6 import models as _v6_models  # noqa: F401
 from .router import router as naruto_router
 from .extended_router import router as extended_router
 from .advanced_router import router as advanced_router
 from .v3_router import router as v3_router
 from .v55_router import router as v55_router
+from .v6.router import router as v6_router
 from .social_router import SocialPresenceMiddleware, router as social_router
 
 logger = logging.getLogger(__name__)
 _installed = False
 
 _GAME_COMMANDS = [
-    BotCommand(command="ninja", description="Naruto RPG — главное меню"),
+    BotCommand(command="ninja", description="Мир шиноби — главное меню"),
     BotCommand(command="ninja_create", description="Создать шиноби"),
     BotCommand(command="daily", description="Ежедневная награда"),
     BotCommand(command="mission", description="Миссия шиноби"),
@@ -29,24 +31,24 @@ _GAME_COMMANDS = [
     BotCommand(command="story", description="Сюжетная кампания"),
     BotCommand(command="techniques", description="Техники персонажа"),
     BotCommand(command="cards", description="Коллекция карточек"),
-    BotCommand(command="arena", description="PvP-арена"),
+    BotCommand(command="arena", description="Арена боёв игроков"),
     BotCommand(command="clan", description="Клан шиноби"),
     BotCommand(command="world", description="Состояние мира"),
     BotCommand(command="raid", description="Мировой рейд"),
     BotCommand(command="market", description="Рынок игроков"),
-    BotCommand(command="settlement", description="Telegram-поселение шиноби"),
+    BotCommand(command="settlement", description="Поселение шиноби"),
     BotCommand(command="friend", description="Друзья и связь шиноби"),
     BotCommand(command="duel", description="Дуэль с игроком"),
     BotCommand(command="student", description="Наставник и ученики"),
-    BotCommand(command="chatwar", description="Война Telegram-поселений"),
+    BotCommand(command="chatwar", description="Война поселений шиноби"),
     BotCommand(command="tournament", description="Турнир в группе"),
     BotCommand(command="alliance", description="Альянс кланов"),
     BotCommand(command="nmail", description="Почта шиноби"),
-    BotCommand(command="mmo_top", description="MMO-рейтинг мира"),
-    BotCommand(command="clanroles", description="Роли клана в стиле Naruto"),
+    BotCommand(command="mmo_top", description="Рейтинг мира шиноби"),
+    BotCommand(command="clanroles", description="Роли клана шиноби"),
     BotCommand(command="clanbase", description="База и казна клана"),
     BotCommand(command="chatmission", description="Групповая миссия поселения"),
-    BotCommand(command="deal", description="Безопасная сделка reply/ID"),
+    BotCommand(command="deal", description="Безопасная сделка между игроками"),
     BotCommand(command="marry", description="Семейный союз персонажей"),
     BotCommand(command="privacy", description="Приватность игрового профиля"),
     BotCommand(command="territory", description="Карта и захват территорий"),
@@ -54,7 +56,7 @@ _GAME_COMMANDS = [
     BotCommand(command="mobilize", description="Мобилизация на фронт"),
     BotCommand(command="front", description="Фронт и военные действия"),
     BotCommand(command="peace", description="Мирные переговоры Каге"),
-    BotCommand(command="npc", description="Живые NPC и отношения"),
+    BotCommand(command="npc", description="Живые персонажи и отношения"),
     BotCommand(command="promise", description="Обещания персонажам"),
     BotCommand(command="livemission", description="Динамическая живая миссия"),
     BotCommand(command="events", description="Текущие события мира"),
@@ -65,8 +67,8 @@ _GAME_COMMANDS = [
     BotCommand(command="legend", description="Путь легендарного шиноби"),
     BotCommand(command="epithet", description="Прозвище шиноби"),
     BotCommand(command="legacy", description="Летопись и наследие"),
-    BotCommand(command="mmo3", description="MMO V3 — пульс живого мира"),
-    BotCommand(command="mmo4", description="MMO V4 — командный центр и новая навигация"),
+    BotCommand(command="mmo3", description="Пульс живого мира шиноби"),
+    BotCommand(command="mmo4", description="Командный центр мира шиноби"),
     BotCommand(command="government", description="Правительство вашей деревни"),
     BotCommand(command="election", description="Выборы Каге"),
     BotCommand(command="project", description="Проекты и развитие деревни"),
@@ -74,24 +76,27 @@ _GAME_COMMANDS = [
     BotCommand(command="crime", description="Операции преступной организации"),
     BotCommand(command="bijuu", description="Уникальные биджу сервера"),
     BotCommand(command="newspaper", description="Газета мира шиноби"),
-    BotCommand(command="worldchronicle", description="Мировая летопись MMO"),
-    BotCommand(command="director", description="MMO Director 2.0 — состояние живого мира"),
+    BotCommand(command="worldchronicle", description="Мировая летопись шиноби"),
+    BotCommand(command="director", description="Директор живого мира шиноби"),
     BotCommand(command="route55", description="Живой маршрут между деревнями"),
-    BotCommand(command="mission55", description="Процедурная миссия V5.5"),
-    BotCommand(command="match55", description="PvP 2.0 — подбор и очередь 1v1/3v3/clan"),
-    BotCommand(command="raidqueue55", description="Redis-очередь глобального рейда"),
-    BotCommand(command="economy55", description="Динамическая экономика V5.5"),
+    BotCommand(command="mission55", description="Процедурная миссия мира шиноби"),
+    BotCommand(command="match55", description="Подбор боёв игроков: один на один, три на три и кланы"),
+    BotCommand(command="raidqueue55", description="Очередь глобального рейда"),
+    BotCommand(command="economy55", description="Динамическая экономика мира шиноби"),
     BotCommand(command="tax55", description="Налог деревни 0–5% для Каге"),
-    BotCommand(command="lineage55", description="Родословная и наследие"),
-    BotCommand(command="npcmemory55", description="Семантическая память NPC"),
-    BotCommand(command="war55", description="Войны деревень V5.5"),
-    BotCommand(command="capture55", description="Захват живой территории V5.5"),
+    BotCommand(command="lineage55", description="Родословная и наследие шиноби"),
+    BotCommand(command="npcmemory55", description="Память персонажей мира"),
+    BotCommand(command="war55", description="Войны скрытых деревень"),
+    BotCommand(command="capture55", description="Захват территории мира шиноби"),
 ]
 
 
 async def _register_game_commands(*_: object, **__: object) -> None:
-    """Append RPG commands after AniGuard.configure_bot() installs its core menu."""
+    """Добавить технические slash-команды только если строгий русский интерфейс отключён."""
     from app.bot import bot, settings
+
+    if settings.russian_ui_strict:
+        return
 
     async def merge(scope: BotCommandScopeChat | None = None) -> None:
         current = await bot.get_my_commands(scope=scope) if scope else await bot.get_my_commands()
@@ -135,6 +140,8 @@ def install_naruto_game() -> None:
         naruto_router.include_router(v3_router)
     if v55_router.parent_router is None:
         naruto_router.include_router(v55_router)
+    if v6_router.parent_router is None:
+        naruto_router.include_router(v6_router)
     if social_router.parent_router is None:
         naruto_router.include_router(social_router)
 

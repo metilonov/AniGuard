@@ -11,3 +11,20 @@ uploads/
 data/
 *.db-wal
 *.db-shm
+
+# Security-sensitive local files
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.log
+*.bak
+backups/

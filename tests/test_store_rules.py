@@ -31,5 +31,5 @@ def test_advertising_prices_match_specification() -> None:
 def test_premium_case_weights_are_exact_and_below_one_percent() -> None:
     assert sum(weight for _kind, weight, _value, _label in PREMIUM_CASE_WEIGHTS) == 1_000_000
     assert premium_probability_ppm() == 7_510
-    year = next(item for item in PREMIUM_CASE_WEIGHTS if item[3] == "Premium на 1 год")
+    year = next(item for item in PREMIUM_CASE_WEIGHTS if item[3] == "Премиум на 1 год")
     assert year[1] == 10  # 0.001%

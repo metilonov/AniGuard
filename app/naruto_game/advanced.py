@@ -287,7 +287,7 @@ async def territory_expedition(session: AsyncSession, user_id: int, key: str) ->
     await ensure_territories(session)
     row = await session.get(NinjaTerritory, key)
     if not row:
-        raise GameError("Неизвестная территория. Используй /territory map.")
+        raise GameError("Неизвестная территория. Откройте карту мира и выберите доступную область.")
     if row.controller_village == profile.village:
         raise GameError("Эта территория уже контролируется вашей деревней.")
     if profile.energy < 20:
@@ -557,7 +557,7 @@ async def war_peace_accept(session: AsyncSession, user_id: int) -> str:
 async def _npc_relation(session: AsyncSession, user_id: int, npc_key: str) -> NinjaNpcRelation:
     npc_key = npc_key.lower()
     if npc_key not in NPCS:
-        raise GameError("Неизвестный NPC. Доступные: " + ", ".join(NPCS))
+        raise GameError("Неизвестный персонаж мира. Доступные: " + ", ".join(NPCS))
     row = (
         await session.execute(
             select(NinjaNpcRelation).where(NinjaNpcRelation.user_id == user_id, NinjaNpcRelation.npc_key == npc_key)
@@ -696,7 +696,7 @@ async def npc_interact(session: AsyncSession, user_id: int, npc_key: str, action
         row.rivalry = _clamp(row.rivalry + 6)
         row.respect = _clamp(row.respect + (3 if profile.level >= 20 else 1))
         return f"⚔️ Вы бросили вызов {npc['name']}. Соперничество: {row.rivalry}/100"
-    raise GameError("Действие NPC: talk|train|help|lie|challenge.")
+    raise GameError("Действие персонажа: поговорить, тренироваться, помочь, солгать или вызвать на бой.")
 
 
 async def npc_promise(session: AsyncSession, user_id: int, npc_key: str, text: str) -> str:
@@ -956,7 +956,7 @@ async def dynamic_mission_choose(session: AsyncSession, user_id: int, choice: st
         if profile.mentor and profile.mentor in NPCS:
             await npc_memory_add(session, user_id, profile.mentor, f"Игрок успешно завершил {row.rank}-миссию способом: {choice}.", importance=1, respect=2)
         note = f" · повышение уровня x{len(ups)}" if ups else ""
-        return f"✅ <b>Миссия завершена</b>\nРешение: {choice}\nНаграда: {reward:,} рё · {xp:,} XP · репутация +{rank_mult*2}{note}"
+        return f"✅ <b>Миссия завершена</b>\nРешение: {choice}\nНаграда: {reward:,} рё · {xp:,} опыта · репутация +{rank_mult*2}{note}"
     profile.hp = max(1, profile.hp - max(8, profile.max_hp // 10))
     row.status = "failed"
     context["fsm_state"] = "failed"
@@ -964,7 +964,7 @@ async def dynamic_mission_choose(session: AsyncSession, user_id: int, choice: st
     row.completed_at = now
     row.outcome = {"choice": choice, "success": False, "twist": context.get("twist")}
     _append_profile_history(profile, f"Провалил живую миссию «{row.title}»; история продолжилась с последствиями.", "mission")
-    return f"❌ Миссия провалена, но история не откатывается.\nПоследствие: {context.get('twist')}\n❤️ HP: {profile.hp}/{profile.max_hp}"
+    return f"❌ Миссия провалена, но история не откатывается.\nПоследствие: {context.get('twist')}\n❤️ Здоровье: {profile.hp}/{profile.max_hp}"
 
 
 async def ensure_world_event(session: AsyncSession) -> NinjaWorldEvent:
@@ -1069,7 +1069,7 @@ async def recommendations_text(session: AsyncSession, user_id: int) -> str:
     event = await ensure_world_event(session)
     suggestions.append(f"🌍 Активно мировое событие #{event.id}: {event.title}.")
     if profile.level >= 50 and not _dict(profile.flags).get("specialization"):
-        suggestions.append("🧭 Вы можете закрепить боевую специализацию: /path specialize ...")
+        suggestions.append("🧭 Вы можете закрепить боевую специализацию в разделе «Путь шиноби».")
     return "🧭 <b>Что мне делать?</b>\n" + "\n".join(f"{i+1}. {s}" for i, s in enumerate(suggestions[:6]))
 
 

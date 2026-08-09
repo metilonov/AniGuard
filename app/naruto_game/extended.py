@@ -384,7 +384,7 @@ async def black_market_text(session: AsyncSession, user_id: int) -> str:
     lines = ["🌑 Чёрный рынок"]
     for key, price in (stock.get("items") or {}).items():
         lines.append(f"• {key} — {ITEMS[key]['name']} — {int(price):,} рё")
-    lines.append("Покупка: /blackmarket buy <key>")
+    lines.append("Для покупки выберите предмет в разделе «Чёрный рынок».")
     return "\n".join(lines)
 
 
@@ -648,7 +648,7 @@ async def card_team_text(session: AsyncSession, user_id: int) -> str:
     profile = await require_profile(session, user_id)
     keys = [str(x) for x in _copy_list(_flag(profile, "card_team", []))]
     if not keys:
-        return "🎴 Команда карточек не собрана. /cardteam set key1 key2 ..."
+        return "🎴 Команда карточек не собрана. Откройте раздел «Команда карточек» и выберите персонажей."
     rows = (await session.scalars(select(NinjaCard).where(NinjaCard.user_id == user_id, NinjaCard.card_key.in_(keys)))).all()
     by_key = {r.card_key: r for r in rows}
     total = 0
@@ -676,7 +676,7 @@ async def card_arena(session: AsyncSession, user_id: int) -> str:
     own_text = await card_team_text(session, user_id)
     keys = [str(x) for x in _copy_list(_flag(profile, "card_team", []))]
     if not keys:
-        raise GameError("Сначала соберите /cardteam set ...")
+        raise GameError("Сначала соберите команду через раздел «Команда карточек».")
     rows = (await session.scalars(select(NinjaCard).where(NinjaCard.user_id == user_id, NinjaCard.card_key.in_(keys)))).all()
     own_power = sum(_card_power(CARDS[r.card_key], r.level, r.stars) for r in rows if r.card_key in CARDS)
     foe_power = int(own_power * random.uniform(0.82, 1.20))
@@ -853,7 +853,7 @@ async def season_text(session: AsyncSession, user_id: int) -> str:
         suffix = f"\n🎁 Получено за уровни {claimable}: {reward:,} рё" + (f", {crystals} крист." if crystals else "")
     else:
         suffix = ""
-    return f"🎟 Сезон {season.get('key')}\nУровень пропуска: {level}/50\nXP: {int(season.get('xp', 0)):,}\nPremium: {'да' if season.get('premium') else 'нет'}{suffix}"
+    return f"🎟 Сезон {season.get('key')}\nУровень пропуска: {level}/50\nXP: {int(season.get('xp', 0)):,}\nПремиум: {'да' if season.get('premium') else 'нет'}{suffix}"
 
 
 async def notification_toggle(session: AsyncSession, user_id: int, key: str) -> str:
@@ -1172,7 +1172,7 @@ async def sage_training(session: AsyncSession, user_id: int) -> str:
     profile = await require_profile(session, user_id)
     flags = _copy_dict(profile.flags)
     if flags.get("sage_unlocked"):
-        return "🐸 Вы уже владеете Режимом Мудреца. /form sage"
+        return "🐸 Вы уже владеете Режимом Мудреца. Выберите эту форму в разделе развития."
     if profile.level < 45:
         raise GameError("Обучение сендзюцу доступно с 45 уровня.")
     summons = {str(x) for x in _copy_list(profile.summons)}
@@ -1609,7 +1609,7 @@ async def summon_for_battle(session: AsyncSession, user_id: int, key: str | None
     if not key:
         if not owned:
             return "✨ Контрактов призыва нет. Заключите: /summoning KEY"
-        return "✨ Контракты: " + ", ".join(f"{k}={SUMMONS.get(k, k)}" for k in owned) + "\nВыбор: /summon_battle KEY"
+        return "✨ Контракты призыва: " + ", ".join(SUMMONS.get(k, k) for k in owned) + "\nВыберите призыв через раздел «Призыв и мудрец»."
     key = key.lower()
     if key not in owned:
         raise GameError("Такого контракта призыва у вас нет.")

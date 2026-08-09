@@ -328,7 +328,7 @@ def _use_technique(
     if technique.power < 0:
         heal = abs(_damage(actor, actor, technique, level))
         actor["hp"] = min(actor["max_hp"], actor["hp"] + heal)
-        log.append(f"💚 {actor['name']} восстанавливает {heal} HP техникой {technique.name}.")
+        log.append(f"💚 {actor['name']} восстанавливает {heal} здоровья техникой {technique.name}.")
         return True
 
     if random.random() > _accuracy(actor, target, technique):
@@ -406,7 +406,7 @@ def apply_player_action(state: dict[str, Any], action: str) -> ActionResult:
             amount = min(250, player["max_hp"] - player["hp"])
             player["hp"] += max(0, amount)
             state["consumed_item"] = item_key
-            log.append(f"💊 {player['name']} использует аптечку и восстанавливает {max(0, amount)} HP.")
+            log.append(f"💊 {player['name']} использует аптечку и восстанавливает {max(0, amount)} здоровья.")
         elif item_key == "chakra_pill":
             amount = min(180, player["max_chakra"] - player["chakra"])
             player["chakra"] += max(0, amount)
@@ -439,7 +439,7 @@ def apply_player_action(state: dict[str, Any], action: str) -> ActionResult:
         if summon == "slugs" and player["hp"] < player["max_hp"]:
             heal = max(12, int(player["max_hp"] * 0.04))
             player["hp"] = min(player["max_hp"], player["hp"] + heal)
-            log.append(f"🐌 Призыв лечит {player['name']} на {heal} HP.")
+            log.append(f"🐌 Призыв лечит {player['name']} на {heal} здоровья.")
         else:
             summon_damage = max(15, int(enemy["max_hp"] * base))
             enemy["hp"] = max(0, enemy["hp"] - summon_damage)

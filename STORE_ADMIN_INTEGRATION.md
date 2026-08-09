@@ -1,11 +1,11 @@
 # AniGuard Store and Admin integration
 
-This build connects the Mini App store features to persistent server-side logic.
+This build connects the мини-приложение store features to persistent server-side logic.
 
 ## Added server modules
 
-- `app/store.py` — AniCoin invoices, Premium cases, advertising orders, support chat and owner endpoints.
-- `app/store_rules.py` — pricing rules and Premium case probability table.
+- `app/store.py` — AniCoin invoices, Премиум cases, advertising orders, support chat and owner endpoints.
+- `app/store_rules.py` — pricing rules and Премиум case probability table.
 
 ## User endpoints
 
@@ -34,7 +34,7 @@ This build connects the Mini App store features to persistent server-side logic.
 
 ## Payment flow
 
-Telegram Stars invoices are created on the server. The bot validates `pre_checkout_query` and only credits AniCoin or marks an advertising order paid after Telegram sends `successful_payment`.
+звёзды Telegram invoices are created on the server. The bot validates `pre_checkout_query` and only credits AniCoin or marks an advertising order paid after Telegram sends `successful_payment`.
 
 ## Case security
 
@@ -42,7 +42,7 @@ The reward is generated on the server. The browser receives only the finished re
 
 ## Routes
 
-- `/panel` — group management Mini App
+- `/panel` — group management мини-приложение
 - `/shop` — opens the store view
 - `/account` — opens the user profile view
 - `/group` — opens the group profile view

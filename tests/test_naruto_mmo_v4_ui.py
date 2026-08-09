@@ -18,9 +18,10 @@ def test_root_menu_is_compact_and_category_based():
     data = _callbacks(block)
     for item in (
         "ng:hub:shinobi", "ng:hub:activities", "ng:hub:world", "ng:hub:social",
-        "ng:hub:economy", "ng:hub:growth", "ng:menu:mmo4",
+        "ng:hub:economy", "ng:hub:growth",
     ):
         assert item in data
+    assert len(data) == 6
     assert "ng4:daily:claim" not in data
     assert "ng4:mission:classic" not in data
     assert "ng4:raid:attack" not in data

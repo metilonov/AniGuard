@@ -194,7 +194,7 @@ async def public_profile_text(session: AsyncSession, viewer_id: int, target_id: 
         f"🎖 {p.ninja_rank} · уровень {p.level}",
         f"{village}",
         f"👥 Клан: {clan_text}",
-        f"🏆 PvP: {p.arena_rating} · {p.pvp_wins}/{p.pvp_losses}",
+        f"🏆 Бои игроков: {p.arena_rating} · {p.pvp_wins}/{p.pvp_losses}",
         f"📕 Репутация: {p.reputation}",
     ]
     if privacy.get("ryo"):
@@ -709,7 +709,7 @@ async def mentorship_claim(session: AsyncSession, mentor_id: int, student_id: in
     row.claimed_milestones = sorted(claimed)
     mentor.ryo += total
     student.xp += min(3000, total // 5)
-    return f"🎓 Ученик достиг новых рубежей. Наставнику +{total:,} рё, ученику +{min(3000, total // 5)} XP."
+    return f"🎓 Ученик достиг новых рубежей. Наставнику +{total:,} рё, ученику +{min(3000, total // 5)} опыта."
 
 
 # ---------------------------------------------------------------------------
@@ -925,7 +925,7 @@ def war_board_text(row: NinjaSettlementWar, attacker_title: str, defender_title:
         f"{attacker_title}\n{'█' * max(1, left_pct // 10)}{'░' * max(0, 10 - left_pct // 10)} {left} очков\n\n"
         f"VS\n\n{defender_title}\n{'█' * max(1, right_pct // 10)}{'░' * max(0, 10 - right_pct // 10)} {right} очков\n\n"
         f"Статус: {status} · конец: {ends}\n"
-        f"🥷 /chatwar attack {row.id} — атаковать (до 3 раз)"
+        f"🥷 Атаковать поселение можно кнопкой войны до трёх раз за этап."
     )
 
 
@@ -936,7 +936,7 @@ async def settlement_war_attack(session: AsyncSession, chat_id: int, user_id: in
     if chat_id not in {row.attacker_chat_id, row.defender_chat_id}:
         raise GameError("Эта группа не участвует в указанной войне.")
     if row.ends_at and utcnow() > _aware(row.ends_at):
-        raise GameError("Время войны закончилось. Используйте /chatwar finish ID.")
+        raise GameError("Время войны закончилось. Завершите её через раздел войны поселений.")
     p = await require_profile(session, user_id)
     member = await session.scalar(select(NinjaSettlementMember).where(NinjaSettlementMember.chat_id == chat_id, NinjaSettlementMember.user_id == user_id))
     if not member:
@@ -1226,7 +1226,7 @@ async def mmo_top_text(session: AsyncSession) -> str:
     players = (await session.scalars(select(NinjaProfile).order_by(NinjaProfile.arena_rating.desc()).limit(5))).all()
     clans = (await session.scalars(select(NinjaClan).order_by(NinjaClan.rating.desc()).limit(5))).all()
     settlements = (await session.scalars(select(NinjaSettlement).order_by(NinjaSettlement.rating.desc()).limit(5))).all()
-    lines = ["🌍 <b>MMO-рейтинг мира шиноби</b>", "", "🥷 Игроки:"]
+    lines = ["🌍 <b>Рейтинг мира шиноби</b>", "", "🥷 Игроки:"]
     lines += [f"{i}. {p.name} · {p.arena_rating}" for i, p in enumerate(players, 1)] or ["—"]
     lines += ["", "👥 Кланы:"]
     lines += [f"{i}. {c.name} · {c.rating}" for i, c in enumerate(clans, 1)] or ["—"]
@@ -1392,7 +1392,7 @@ async def settlement_mission_join(session: AsyncSession, chat_id: int, user_id: 
     row.value = value
     text = f"🥷 {p.name} внёс +{contribution}. Прогресс: {value['score']}/{value['target']}."
     if completed:
-        text += f"\n🏆 Миссия завершена! Каждый из {len(participants)} участников получает {reward_each:,} рё и 180 XP."
+        text += f"\n🏆 Миссия завершена! Каждый из {len(participants)} участников получает {reward_each:,} рё и 180 опыта."
     return text
 
 

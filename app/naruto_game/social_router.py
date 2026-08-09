@@ -335,7 +335,7 @@ async def friend_handler(message: Message, command: CommandObject) -> None:
             return
         await _run(message, lambda s: friend_remove(s, uid, target))
     else:
-        await message.answer("🤝 /friend add [USER_ID] · /friend accept ID · /friend reject ID · /friend remove USER_ID · /friend list")
+        await message.answer("🤝 Дружба: приглашайте, принимайте и удаляйте друзей через раздел отношений.")
 
 
 async def _friend_accept_by_message(message: Message, req_id: int) -> None:
@@ -410,7 +410,7 @@ async def mentorship_handler(message: Message, command: CommandObject) -> None:
             return
         await _run(message, lambda s: mentorship_claim(s, uid, target))
     else:
-        await message.answer("👨‍🏫 /student invite USER_ID · /student accept ID · /student claim USER_ID · /student list")
+        await message.answer("👨‍🏫 Наставничество: приглашайте учеников и принимайте приглашения через раздел наставника.")
 
 
 async def _mentor_accept_by_message(message: Message, req_id: int) -> None:
@@ -688,7 +688,7 @@ async def chatwar_handler(message: Message, command: CommandObject) -> None:
         return
     parts = (command.args or "").split()
     if not parts:
-        await message.answer("⚔️ /chatwar challenge Название поселения · accept ID · attack ID · status ID · finish ID")
+        await message.answer("⚔️ Войны поселений: вызов, принятие, атака, состояние и завершение доступны через раздел войны.")
         return
     action = parts[0].lower()
     uid = message.from_user.id
@@ -845,7 +845,7 @@ async def alliance_handler(message: Message, command: CommandObject) -> None:
     elif parts[0].lower() == "war" and len(parts) > 1:
         await _run(message, lambda s: alliance_war(s, uid, raw.split(None, 1)[1]))
     else:
-        await message.answer("🏯 /alliance create Название · invite Клан · accept ID · war Альянс · status")
+        await message.answer("🏯 Альянсы: создание, приглашения, принятие и войны доступны через раздел клана.")
 
 
 @router.message(Command("tournament"))
@@ -859,7 +859,7 @@ async def tournament_handler(message: Message, command: CommandObject) -> None:
     parts = raw.split()
     uid = message.from_user.id
     if not parts:
-        await message.answer("🏆 /tournament create 16 Название · /tournament join ID · /tournament start ID")
+        await message.answer("🏆 Турниры: создание, участие и запуск доступны через раздел соревнований.")
         return
     if parts[0].lower() == "create":
         max_players = int(parts[1]) if len(parts) > 1 and parts[1].isdigit() else 16

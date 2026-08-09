@@ -61,7 +61,7 @@ class RuleUpdate(BaseModel):
     enabled: bool | None = None
 
 
-class PremiumInvoiceRequest(BaseModel):
+class ПремиумInvoiceRequest(BaseModel):
     plan_code: str
 
 
@@ -135,7 +135,7 @@ class GameCommandUpdate(BaseModel):
     enabled: bool | None = None
 
 
-class AdminPremiumRequest(BaseModel):
+class AdminПремиумRequest(BaseModel):
     entity_type: Literal["user", "chat"]
     entity_id: int
     days: int = Field(default=30, ge=0, le=3650)
@@ -237,7 +237,7 @@ class AdminDirectMessageRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4096)
 
 
-class AdminBulkPremiumRequest(BaseModel):
+class AdminBulkПремиумRequest(BaseModel):
     category: Literal["premium_users", "expiring_users", "premium_chats"]
     days: int = Field(default=7, ge=1, le=3650)
 

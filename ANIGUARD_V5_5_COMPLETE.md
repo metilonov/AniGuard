@@ -1,6 +1,6 @@
 # AniGuard V5.5 — Moderation Intelligence 2.0 + Living MMO
 
-V5.5 объединяет автомодерацию, OSS-интеграции V5.4 и Naruto MMO в общие runtime-системы.
+V5.5 объединяет автомодерацию, OSS-интеграции V5.4 и мир шиноби в общие runtime-системы.
 
 ## Автомодерация
 
@@ -23,7 +23,7 @@ V5.5 объединяет автомодерацию, OSS-интеграции V
 - `/api/v55/health` + owner-only расширенный health endpoint.
 - Plugin Registry показывает статус модулей V5.5.
 
-## Naruto MMO Director 2.0
+## мир шиноби Director 2.0
 
 - Живые world ticks, global tension и временные события.
 - Storm/border tension/active wars реально перекрывают маршруты NetworkX.

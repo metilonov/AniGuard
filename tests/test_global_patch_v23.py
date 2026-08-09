@@ -84,14 +84,14 @@ def test_case_reel_uses_stable_mobile_webview_layout() -> None:
 def test_admin_overview_and_style_moderation() -> None:
     html = (STATIC / "admin.html").read_text(encoding="utf-8")
     required = (
-        "Premium пользователей", "Активные 24 часа", "Активные 7 дней",
-        "Доход Stars", "Доход BYN", "Доход с рекламы", "Апелляции",
+        "Премиум пользователей", "Активные 24 часа", "Активные 7 дней",
+        "Доход в звёздах", "Доход BYN", "Доход с рекламы", "Апелляции",
         "Модерация стилей", "styleModerationSheet", "data-style-decision",
         "avatarMarkup(item.display_name", "setInterval(loadLiveData, 1000)",
     )
     for token in required:
         assert token in html
-    assert "Stars | ${Number(revenueByn).toFixed(2)} BYN" in html
+    assert "звёзд | ${Number(revenueByn).toFixed(2)} BYN" in html
 
 
 def test_api_has_style_workflow_and_live_byn_fields() -> None:

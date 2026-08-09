@@ -3,7 +3,7 @@ import os
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -22,8 +22,12 @@ class Settings(BaseSettings):
     admin_ids: Annotated[set[int], NoDecode] = Field(default_factory=set, alias="ADMIN_IDS")
     recovery_chat_ids: Annotated[set[int], NoDecode] = Field(default_factory=set, alias="RECOVERY_CHAT_IDS")
     dev_mode: bool = Field(default=False, alias="DEV_MODE")
+    dev_access_token: str = Field(default="", alias="DEV_ACCESS_TOKEN")
     init_data_max_age: int = Field(default=3600, alias="INIT_DATA_MAX_AGE")
-    host: str = Field(default="0.0.0.0", alias="HOST")
+    admin_auth_max_age: int = Field(default=900, alias="ADMIN_AUTH_MAX_AGE")
+    payment_payload_max_age: int = Field(default=172800, alias="PAYMENT_PAYLOAD_MAX_AGE")
+    max_request_body_bytes: int = Field(default=10 * 1024 * 1024, alias="MAX_REQUEST_BODY_BYTES")
+    host: str = Field(default="0.0.0.0", alias="HOST")  # nosec B104 - веб-сервер обязан слушать интерфейс контейнера
     port: int = Field(default=3000, alias="PORT")
     log_level: str = Field(default="INFO", alias="LOG_LEVEL")
 
@@ -57,6 +61,15 @@ class Settings(BaseSettings):
     anti_raid_v2_lock_threshold: float = Field(default=75.0, alias="ANTI_RAID_V2_LOCK_THRESHOLD")
     anti_raid_v2_lock_seconds: int = Field(default=300, alias="ANTI_RAID_V2_LOCK_SECONDS")
     alembic_auto_migrate: bool = Field(default=True, alias="ALEMBIC_AUTO_MIGRATE")
+
+    # AniGuard 6.0 — Модерация 4.0
+    russian_ui_strict: bool = Field(default=True, alias="RUSSIAN_UI_STRICT")
+    moderation_v4_enabled: bool = Field(default=True, alias="MODERATION_V4_ENABLED")
+    moderation_shadow_mode: bool = Field(default=False, alias="MODERATION_SHADOW_MODE")
+    moderation_protection_level: str = Field(default="обычный", alias="MODERATION_PROTECTION_LEVEL")
+    moderation_newcomer_hours: int = Field(default=24, alias="MODERATION_NEWCOMER_HOURS")
+    anti_raid_v4_enabled: bool = Field(default=True, alias="ANTI_RAID_V4_ENABLED")
+    anti_raid_v4_lock_seconds: int = Field(default=300, alias="ANTI_RAID_V4_LOCK_SECONDS")
 
     # BotHost limits. Runtime usage is collected from this container's cgroup
     # and served to the browser through AniGuard's own domain/API.
@@ -149,6 +162,21 @@ class Settings(BaseSettings):
     @classmethod
     def strip_public_url(cls, value: str) -> str:
         return value.rstrip("/")
+
+    @model_validator(mode="after")
+    def validate_security_settings(self):
+        if self.dev_mode and len(self.dev_access_token) < 24:
+            raise ValueError("При DEV_MODE=true задайте DEV_ACCESS_TOKEN длиной не менее 24 символов")
+        if not self.dev_mode:
+            for label, value in (("WEBAPP_URL", self.webapp_url), ("ADMIN_URL", self.admin_url)):
+                if not str(value).casefold().startswith("https://"):
+                    raise ValueError(f"{label} в production должен использовать HTTPS")
+
+        self.init_data_max_age = max(60, min(int(self.init_data_max_age), 7200))
+        self.admin_auth_max_age = max(60, min(int(self.admin_auth_max_age), 1800))
+        self.payment_payload_max_age = max(300, min(int(self.payment_payload_max_age), 7 * 86400))
+        self.max_request_body_bytes = max(64 * 1024, min(int(self.max_request_body_bytes), 25 * 1024 * 1024))
+        return self
 
 
 @lru_cache

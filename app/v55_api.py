@@ -17,7 +17,7 @@ from app.moderation_v2.sandbox import run_sandbox
 from app.moderation_v2.worker import moderation_worker_pool
 from app.naruto_game.v55.director import world_director_v2
 from app.plugins import plugin_registry
-from app.security import TelegramUser, current_telegram_user
+from app.security import TelegramUser, current_telegram_user, ensure_owner_identity
 
 router = APIRouter(prefix="/api")
 settings = get_settings()
@@ -34,8 +34,7 @@ class FalsePositiveRequest(BaseModel):
 
 
 def ensure_owner(user: TelegramUser) -> None:
-    if user.id not in settings.admin_ids:
-        raise HTTPException(status_code=403, detail="Раздел доступен только владельцу AniGuard")
+    ensure_owner_identity(user)
 
 
 @router.get("/v55/health")
@@ -47,12 +46,10 @@ async def public_health() -> dict[str, Any]:
             db_ok = True
     except Exception:
         db_ok = False
+    # Публичный health-check не раскрывает внутреннюю инфраструктуру.
     return {
         "status": "ok" if db_ok else "degraded",
-        "version": "5.5.0",
-        "database": db_ok,
-        "runtime": bool(integration_runtime.started),
-        "moderation_workers": len(moderation_worker_pool.tasks),
+        "version": "6.0.1",
     }
 
 
@@ -130,7 +127,7 @@ async def mark_false_positive(
     async with SessionFactory() as session:
         event = await session.get(ModerationRiskEvent, event_id)
         if event is None:
-            raise HTTPException(status_code=404, detail="Risk event не найден")
+            raise HTTPException(status_code=404, detail="Событие риска не найдено")
         changed = event.false_positive != payload.value
         event.false_positive = payload.value
         # False-positive feedback also repairs the user's decaying reputation so an

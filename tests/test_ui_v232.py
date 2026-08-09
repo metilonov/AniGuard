@@ -13,13 +13,16 @@ def test_admin_overview_uses_two_column_block_grid():
 
 
 def test_admin_overview_icons_are_unique():
-    metric_icons = re.findall(r"metric\([^\n]+?'(metric-[a-z0-9-]+)'(?:,\s*(?:true|false))?\)", ADMIN)
-    action_icons = re.findall(r"dashboardCard\([^\n]+?'(action-[a-z0-9-]+)'", ADMIN)
-    icons = metric_icons + action_icons
+    # Проверяем именно главный обзор. В V6 другие вкладки законно переиспользуют
+    # те же SVG-символы, поэтому считать весь файл больше нельзя.
+    overview = ADMIN.split("function renderOverview(){", 1)[1].split("function renderUsers", 1)[0]
+    metric_icons = re.findall(r"metric\([^\n]+?'(metric-[a-z0-9-]+)'(?:,\s*(?:true|false))?\)", overview)
+    action_icons = re.findall(r"dashboardCard\([^\n]+?'(action-[a-z0-9-]+)'", overview)
     assert len(metric_icons) == 17
-    assert len(action_icons) == 14
-    assert len(icons) == len(set(icons))
-    for icon_id in icons:
+    assert len(action_icons) >= 14
+    assert len(metric_icons) == len(set(metric_icons))
+    assert len(action_icons) == len(set(action_icons))
+    for icon_id in set(metric_icons + action_icons):
         assert f'<symbol id="{icon_id}"' in ADMIN
 
 

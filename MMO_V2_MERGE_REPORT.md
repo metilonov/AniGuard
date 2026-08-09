@@ -1,4 +1,4 @@
-# AniGuard — Working + Naruto MMO V2 merge report
+# AniGuard — Working + мир шиноби V2 merge report
 
 ## Основа
 
@@ -9,9 +9,9 @@
 - основная модерация AniGuard;
 - Telegram-группы и панель управления;
 - веб-панель администратора (`app/static/admin.html`);
-- основной Mini App (`app/static/index.html`);
+- основной мини-приложение (`app/static/index.html`);
 - магазин (`app/store.py`);
-- Premium аккаунта и группы (`app/premium_account.py` и связанные функции);
+- Премиум аккаунта и группы (`app/premium_account.py` и связанные функции);
 - media-safety для фото, видео, GIF и стикеров;
 - права владельца группы и исправления регистрации;
 - команды, русские алиасы, pin/unpin, ссылки на чат;
@@ -19,7 +19,7 @@
 
 ## Что добавлено
 
-Naruto RPG + Social MMO + MMO V2 интегрированы отдельным модулем `app/naruto_game/` без замены всей папки `app`.
+игра мира шиноби + Social MMO + MMO V2 интегрированы отдельным модулем `app/naruto_game/` без замены всей папки `app`.
 
 Основные модули:
 

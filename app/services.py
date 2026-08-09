@@ -8,7 +8,7 @@ from typing import Any
 from aiogram import Bot
 from aiogram.enums import ChatMemberStatus
 from aiogram.types import ChatPermissions, LabeledPrice, User as TgUser
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -35,6 +35,7 @@ from app.models import (
     default_chat_settings,
 )
 from app.pricing import get_plan
+from app.security import create_media_access_token, create_premium_payment_payload, parse_premium_payment_payload
 from app.feature_services import (
     CASE_ACTIONS,
     create_moderation_case,
@@ -107,7 +108,7 @@ async def entity_premium_details(
     entity_type: str,
     entity_id: int,
 ) -> dict[str, Any]:
-    """Return the effective Premium state for a user or a chat."""
+    """Return the effective Премиум state for a user or a chat."""
     direct_until: datetime | None = None
     direct_plan: str | None = None
     if entity_type == "chat":
@@ -158,11 +159,11 @@ async def premium_access_details(
     chat_id: int,
     user_id: int | None = None,
 ) -> dict[str, Any]:
-    """Resolve Premium for a group.
+    """Resolve Премиум for a group.
 
-    A group has Premium when it has its own active subscription or while its
-    Telegram creator has a user Premium grant.  An ordinary administrator's
-    personal Premium is deliberately not inherited by somebody else's group.
+    A group has Премиум when it has its own active subscription or while its
+    Telegram creator has a user Премиум grant.  An ordinary administrator's
+    personal Премиум is deliberately not inherited by somebody else's group.
     """
     chat_details = await entity_premium_details(session, "chat", chat_id)
     owner_id = await chat_owner_id(session, chat_id)
@@ -259,7 +260,7 @@ async def set_entity_premium(
     if entity_type not in {"user", "chat"}:
         raise ValueError("entity_type должен быть user или chat")
     if days < 0 or days > 3650:
-        raise ValueError("Срок Premium должен быть от 0 до 3650 дней")
+        raise ValueError("Срок Премиум должен быть от 0 до 3650 дней")
     row = await get_entity_grant(session, entity_type, entity_id)
     if row is None:
         row = EntityAccessGrant(
@@ -528,7 +529,8 @@ def chat_avatar_url(chat: Chat) -> str | None:
     if not (chat.photo_big_file_id or chat.photo_small_file_id):
         return None
     version = chat.photo_unique_id or "1"
-    return f"/api/chat-avatars/{chat.id}?v={version}"
+    token = create_media_access_token("chat-avatar", chat.id, ttl_seconds=3600)
+    return f"/api/chat-avatars/{chat.id}?v={version}&token={token}"
 
 
 async def refresh_membership_state(session: AsyncSession, membership: Membership) -> Membership:
@@ -1078,7 +1080,7 @@ async def perform_action(
     if action in target_required and target_id is None:
         raise ValueError("Не указан пользователь. Ответьте на его сообщение или укажите @username.")
     if action in premium_actions and not premium:
-        raise PermissionError("Для этого действия нужен AniGuard Premium")
+        raise PermissionError("Для этого действия нужен AniGuard Премиум")
     if action == "quarantine" and not settings.get("premium_quarantine", True):
         raise PermissionError("Модуль «Карантин Pro» отключён в настройках")
     if action == "case" and not settings.get("premium_cases", True):
@@ -1424,15 +1426,29 @@ async def grant_premium(
     payload: str,
     charge_id: str,
 ) -> Chat:
+    parsed_chat, parsed_user, parsed_plan = parse_premium_payment_payload(payload)
+    if (parsed_chat, parsed_user, parsed_plan) != (int(chat_id), int(user_id), str(plan_code)):
+        raise ValueError("Параметры подписанного счёта не совпадают")
+    if not charge_id or len(charge_id) > 255:
+        raise ValueError("Некорректный идентификатор платежа")
+
     existing = await session.scalar(
-        select(Payment).where(Payment.telegram_payment_charge_id == charge_id)
+        select(Payment)
+        .where(or_(Payment.telegram_payment_charge_id == charge_id, Payment.invoice_payload == payload))
+        .with_for_update()
     )
     if existing:
+        if existing.user_id != user_id or existing.chat_id != chat_id or existing.plan_code != plan_code or existing.stars != stars:
+            raise ValueError("Платёж уже связан с другим получателем или тарифом")
+        if existing.telegram_payment_charge_id != charge_id:
+            raise ValueError("Этот счёт уже был оплачен другим платежом")
         return await get_chat_or_raise(session, chat_id)
 
     plan = get_plan(plan_code)
-    if plan.stars != stars:
-        raise ValueError("Payment amount does not match the selected plan")
+    if plan.scope != "group":
+        raise ValueError("Для беседы выбран неверный тариф")
+    if plan.stars != int(stars):
+        raise ValueError("Сумма платежа не совпадает с выбранным тарифом")
     chat = await get_chat_or_raise(session, chat_id)
     current_until = as_utc(chat.premium_until)
     start = current_until if current_until and current_until > utcnow() else utcnow()
@@ -1453,7 +1469,7 @@ async def grant_premium(
         chat_id,
         "premium_purchase",
         actor_id=user_id,
-        reason=f"Plan {plan.code}, {plan.days} days",
+        reason=f"Тариф {plan.code}, {plan.days} дней",
         details={"stars": stars, "charge_id": charge_id},
     )
     await session.flush()
@@ -1468,24 +1484,34 @@ async def create_invoice_link(
     plan_code: str,
 ) -> tuple[str, str]:
     plan = get_plan(plan_code)
-    nonce = secrets.token_hex(5)
-    payload = f"agp:{chat_id}:{user_id}:{plan.code}:{nonce}"
+    payload = create_premium_payment_payload(chat_id, user_id, plan.code)
     link = await bot.create_invoice_link(
         title=f"AniGuard {plan.title}",
         description=plan.description,
         payload=payload,
         currency="XTR",
-        prices=[LabeledPrice(label=f"Premium {plan.days} дней", amount=plan.stars)],
+        prices=[LabeledPrice(label=f"Премиум {plan.days} дней", amount=plan.stars)],
         provider_token="",
     )
+    # Счёт становится действительным только после регистрации на сервере.
+    # Это не позволяет повторно провести один и тот же invoice payload.
+    from app.db import SessionFactory
+    from app.payment_security import register_premium_invoice_intent
+    async with SessionFactory() as intent_session:
+        await register_premium_invoice_intent(
+            intent_session,
+            payload=payload,
+            user_id=user_id,
+            chat_id=chat_id,
+            plan_code=plan.code,
+            stars=plan.stars,
+        )
+        await intent_session.commit()
     return link, payload
 
 
 def parse_payment_payload(payload: str) -> tuple[int, int, str]:
-    parts = payload.split(":")
-    if len(parts) != 5 or parts[0] != "agp":
-        raise ValueError("Invalid invoice payload")
-    return int(parts[1]), int(parts[2]), parts[3]
+    return parse_premium_payment_payload(payload)
 
 
 async def dashboard_data(session: AsyncSession, chat_id: int) -> dict[str, Any]:

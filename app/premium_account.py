@@ -15,13 +15,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app import services as services_module
 from app.db import get_session
 from app.models import StorePayment
+from app.payment_security import register_premium_invoice_intent
 from app.pricing import (
     ACCOUNT_PREMIUM_PLANS,
     GROUP_PREMIUM_PLANS,
-    PremiumPlan,
+    ПремиумPlan,
     get_plan,
 )
-from app.security import TelegramUser, current_telegram_user
+from app.security import TelegramUser, current_telegram_user, create_premium_payment_payload, parse_premium_payment_payload, enforce_rate_limit
 from app.services import (
     entity_premium_details,
     set_entity_premium,
@@ -34,19 +35,19 @@ router = APIRouter(prefix="/api")
 ACCOUNT_PAYMENT_CHAT_ID = 0
 
 
-class PremiumInvoiceRequest(BaseModel):
+class ПремиумInvoiceRequest(BaseModel):
     plan_code: str
 
 
 @dataclass(slots=True)
-class AccountPremiumReceipt:
+class AccountПремиумReceipt:
     """Object compatible with the existing successful-payment message."""
 
     title: str
     premium_until: datetime
 
 
-def _plan_payload(plan: PremiumPlan) -> dict[str, Any]:
+def _plan_payload(plan: ПремиумPlan) -> dict[str, Any]:
     return {
         "code": plan.code,
         "title": plan.title,
@@ -71,7 +72,7 @@ async def premium_purchase_plans(
         "inheritance": {
             "enabled": True,
             "description": (
-                "Premium аккаунта автоматически действует во всех беседах, "
+                "Премиум аккаунта автоматически действует во всех беседах, "
                 "где владелец аккаунта является создателем."
             ),
         },
@@ -97,14 +98,15 @@ async def account_premium_status(
 
 @router.post("/premium/account/invoice")
 async def account_premium_invoice(
-    payload: PremiumInvoiceRequest,
+    payload: ПремиумInvoiceRequest,
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(user.id, "account-premium-invoice", limit=8, window_seconds=60)
     try:
         plan = get_plan(payload.plan_code)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="Неизвестный тариф Premium") from exc
+        raise HTTPException(status_code=400, detail="Неизвестный тариф Премиум") from exc
 
     if plan.scope != "account":
         raise HTTPException(status_code=400, detail="Выбран не тариф аккаунта")
@@ -115,23 +117,31 @@ async def account_premium_invoice(
     # Импорт выполняется только при запросе, после полной загрузки app.bot.
     from app.bot import bot
 
-    nonce = secrets.token_hex(5)
-    invoice_payload = (
-        f"agp:{ACCOUNT_PAYMENT_CHAT_ID}:{user.id}:{plan.code}:{nonce}"
+    invoice_payload = create_premium_payment_payload(
+        ACCOUNT_PAYMENT_CHAT_ID, user.id, plan.code
     )
     invoice_url = await bot.create_invoice_link(
-        title=f"AniGuard Premium аккаунта — {plan.title}",
+        title=f"AniGuard Премиум аккаунта — {plan.title}",
         description=plan.description,
         payload=invoice_payload,
         currency="XTR",
         prices=[
             LabeledPrice(
-                label=f"Premium аккаунта: {plan.months} мес.",
+                label=f"Премиум аккаунта: {plan.months} мес.",
                 amount=plan.stars,
             )
         ],
         provider_token="",
     )
+    await register_premium_invoice_intent(
+        session,
+        payload=invoice_payload,
+        user_id=user.id,
+        chat_id=ACCOUNT_PAYMENT_CHAT_ID,
+        plan_code=plan.code,
+        stars=plan.stars,
+    )
+    await session.commit()
     return {
         "invoice_url": invoice_url,
         "payload": invoice_payload,
@@ -141,13 +151,13 @@ async def account_premium_invoice(
 
 
 # ---------------------------------------------------------------------------
-# Совместимость с действующим обработчиком Telegram Stars в app.bot.
+# Совместимость с действующим обработчиком звёзды Telegram в app.bot.
 # Счёт аккаунта использует существующий формат agp, но chat_id=0.
 # Важно: app.main импортирует этот модуль ДО app.api/app.bot.
 # ---------------------------------------------------------------------------
 
 RequireChatAdmin = Callable[[Any, int, int], Awaitable[None]]
-GrantPremium = Callable[..., Awaitable[Any]]
+GrantПремиум = Callable[..., Awaitable[Any]]
 CreateInvoiceLink = Callable[..., Awaitable[tuple[str, str]]]
 
 
@@ -166,7 +176,7 @@ if not hasattr(services_module, "_premium_account_original_require_chat_admin"):
 _original_require_chat_admin: RequireChatAdmin = (
     services_module._premium_account_original_require_chat_admin  # type: ignore[attr-defined]
 )
-_original_grant_premium: GrantPremium = (
+_original_grant_premium: GrantПремиум = (
     services_module._premium_account_original_grant_premium  # type: ignore[attr-defined]
 )
 _original_create_invoice_link: CreateInvoiceLink = (
@@ -181,7 +191,7 @@ async def require_chat_admin_with_account(
 ) -> None:
     if int(chat_id) == ACCOUNT_PAYMENT_CHAT_ID:
         if int(user_id) <= 0:
-            raise PermissionError("Некорректный пользователь Premium")
+            raise PermissionError("Некорректный пользователь Премиум")
         return
     await _original_require_chat_admin(bot, chat_id, user_id)
 
@@ -211,13 +221,13 @@ async def create_invoice_link_with_scope(
 async def _existing_account_receipt(
     session: AsyncSession,
     user_id: int,
-) -> AccountPremiumReceipt:
+) -> AccountПремиумReceipt:
     details = await entity_premium_details(session, "user", user_id)
     premium_until = details.get("until")
     if not isinstance(premium_until, datetime):
-        raise ValueError("Платёж уже обработан, но срок Premium не найден")
-    return AccountPremiumReceipt(
-        title="Premium аккаунта",
+        raise ValueError("Платёж уже обработан, но срок Премиум не найден")
+    return AccountПремиумReceipt(
+        title="Премиум аккаунта",
         premium_until=premium_until,
     )
 
@@ -233,6 +243,9 @@ async def grant_premium_with_account(
     charge_id: str,
 ) -> Any:
     plan = get_plan(plan_code)
+    parsed_chat, parsed_user, parsed_plan = parse_premium_payment_payload(payload)
+    if (parsed_chat, parsed_user, parsed_plan) != (int(chat_id), int(user_id), str(plan.code)):
+        raise ValueError("Параметры подписанного счёта аккаунта не совпадают")
 
     if int(chat_id) != ACCOUNT_PAYMENT_CHAT_ID:
         if plan.scope != "group":
@@ -260,8 +273,14 @@ async def grant_premium_with_account(
             )
         )
     )
-    if existing and existing.status == "paid":
-        return await _existing_account_receipt(session, user_id)
+    if existing:
+        if existing.user_id != user_id or existing.invoice_payload != payload or existing.stars != stars:
+            raise ValueError("Платёж уже связан с другим аккаунтом или тарифом")
+        if existing.status == "paid":
+            if existing.telegram_payment_charge_id != charge_id:
+                raise ValueError("Этот счёт уже был оплачен другим платежом")
+            return await _existing_account_receipt(session, user_id)
+        raise ValueError("Счёт находится в недопустимом состоянии")
 
     # Пользователь создаётся при формировании счёта, но повторный upsert
     # делает обработчик устойчивым к ручным/старым ссылкам на оплату.
@@ -281,7 +300,7 @@ async def grant_premium_with_account(
         admin_id=user_id,
         permanent=False,
         plan=plan.code,
-        note="Покупка Premium аккаунта через Telegram Stars",
+        note="Покупка Премиум аккаунта через звёзды Telegram",
     )
 
     if existing is None:
@@ -308,10 +327,10 @@ async def grant_premium_with_account(
     await session.flush()
     premium_until = grant.premium_until
     if not isinstance(premium_until, datetime):
-        raise ValueError("Не удалось определить срок Premium аккаунта")
+        raise ValueError("Не удалось определить срок Премиум аккаунта")
 
-    return AccountPremiumReceipt(
-        title="Premium аккаунта",
+    return AccountПремиумReceipt(
+        title="Премиум аккаунта",
         premium_until=premium_until,
     )
 

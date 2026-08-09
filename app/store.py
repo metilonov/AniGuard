@@ -1,17 +1,19 @@
 from __future__ import annotations
 
+import hashlib
 import secrets
 from datetime import timedelta
 from typing import Any, Literal
 
 from aiogram.types import LabeledPrice
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.db import get_session
+from app.integrations.runtime import integration_runtime
 from app.models import (
     AdvertisingOrder,
     AdminActionLog,
@@ -26,8 +28,9 @@ from app.models import (
     UserWallet,
     WalletTransaction,
 )
-from app.security import TelegramUser, current_telegram_user
+from app.security import TelegramUser, current_telegram_user, ensure_owner_identity, scoped_idempotency_key, enforce_rate_limit
 from app.services import as_utc, upsert_user, utcnow
+from app.url_validation import validate_public_https_url
 from app.store_rules import (
     AD_LABELS,
     AD_RATES,
@@ -54,6 +57,12 @@ class AdvertisingOrderCreate(BaseModel):
     text: str = Field(min_length=15, max_length=1200)
     url: str | None = Field(default=None, max_length=500)
 
+    @field_validator("url")
+    @classmethod
+    def validate_ad_url(cls, value: str | None) -> str | None:
+        return validate_public_https_url(value)
+
+
 
 class AdvertisingModerationRequest(BaseModel):
     decision: Literal["approve", "reject"]
@@ -73,8 +82,7 @@ class SupportStatusRequest(BaseModel):
 
 
 def ensure_bot_admin(user: TelegramUser) -> None:
-    if user.id not in settings.admin_ids:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Раздел доступен только владельцу AniGuard")
+    ensure_owner_identity(user)
 
 
 async def _admin_log(
@@ -97,8 +105,11 @@ async def _admin_log(
     )
 
 
-async def _wallet(session: AsyncSession, user_id: int) -> UserWallet:
-    wallet = await session.get(UserWallet, user_id)
+async def _wallet(session: AsyncSession, user_id: int, *, lock: bool = False) -> UserWallet:
+    if lock:
+        wallet = await session.scalar(select(UserWallet).where(UserWallet.user_id == user_id).with_for_update())
+    else:
+        wallet = await session.get(UserWallet, user_id)
     if wallet is None:
         wallet = UserWallet(user_id=user_id, balance=0)
         session.add(wallet)
@@ -213,7 +224,7 @@ async def _grant_user_premium_seconds(
             premium_plan=plan,
             is_lifetime=False,
             granted_by=0,
-            note="Награда Premium кейса",
+            note="Награда Премиум кейса",
         )
         session.add(grant)
     elif not grant.is_lifetime:
@@ -221,7 +232,7 @@ async def _grant_user_premium_seconds(
         start = current if current and current > now else now
         grant.premium_until = start + timedelta(seconds=seconds)
         grant.premium_plan = plan
-        grant.note = "Награда Premium кейса"
+        grant.note = "Награда Премиум кейса"
 
 
 @router.get("/store/wallet")
@@ -241,6 +252,7 @@ async def create_coin_invoice(
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(user.id, "coin-invoice", limit=8, window_seconds=60)
     amount = int(payload.amount)
     try:
         stars = coin_stars(amount, custom=payload.custom)
@@ -280,68 +292,84 @@ async def open_premium_case(
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
-    request_id = (idempotency_key or secrets.token_hex(16))[:64]
-    existing = await session.scalar(select(CaseOpening).where(CaseOpening.request_id == request_id))
-    if existing:
-        wallet = await _wallet(session, user.id)
+    await enforce_rate_limit(user.id, "premium-case", limit=12, window_seconds=60)
+    try:
+        request_id = scoped_idempotency_key(user.id, idempotency_key)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    lock_key = f"premium-case:{request_id}"
+    if not await integration_runtime.acquire_lock(lock_key, ttl=20):
+        raise HTTPException(status_code=409, detail="Открытие этого кейса уже обрабатывается")
+    try:
+        existing = await session.scalar(
+            select(CaseOpening).where(
+                CaseOpening.request_id == request_id,
+                CaseOpening.user_id == user.id,
+            )
+        )
+        if existing:
+            wallet = await _wallet(session, user.id, lock=True)
+            return {
+                "opening_id": existing.id,
+                "request_id": existing.request_id,
+                "cost": existing.cost,
+                "reward_type": existing.reward_type,
+                "reward_value": existing.reward_value,
+                "reward_label": existing.reward_label,
+                "balance": int(wallet.balance),
+                "replayed": True,
+            }
+
+        await upsert_user(session, user)
+        wallet = await _wallet(session, user.id, lock=True)
+        if int(wallet.balance) < PREMIUM_CASE_COST:
+            raise HTTPException(status_code=400, detail="Недостаточно AniCoin для открытия Премиум кейса")
+
+        reward = _pick_case_reward()
+        wallet.balance = int(wallet.balance) - PREMIUM_CASE_COST
+        if reward["reward_type"] == "coins":
+            wallet.balance += int(reward["reward_value"])
+        else:
+            await _grant_user_premium_seconds(
+                session,
+                user_id=user.id,
+                seconds=int(reward["reward_value"]),
+                plan="premium_case",
+            )
+
+        opening = CaseOpening(
+            request_id=request_id,
+            user_id=user.id,
+            case_code="premium_case",
+            cost=PREMIUM_CASE_COST,
+            reward_type=reward["reward_type"],
+            reward_value=int(reward["reward_value"]),
+            reward_label=reward["reward_label"],
+        )
+        session.add(opening)
+        session.add(
+            WalletTransaction(
+                user_id=user.id,
+                kind="case_open",
+                amount=-PREMIUM_CASE_COST,
+                balance_after=int(wallet.balance),
+                reference=request_id,
+                details={"case": "premium_case", **reward},
+            )
+        )
+        await session.flush()
+        await session.commit()
         return {
-            "opening_id": existing.id,
-            "request_id": existing.request_id,
-            "cost": existing.cost,
-            "reward_type": existing.reward_type,
-            "reward_value": existing.reward_value,
-            "reward_label": existing.reward_label,
-            "balance": wallet.balance,
-            "replayed": True,
+            "opening_id": opening.id,
+            "request_id": request_id,
+            "cost": PREMIUM_CASE_COST,
+            **reward,
+            "balance": int(wallet.balance),
+            "replayed": False,
         }
-
-    await upsert_user(session, user)
-    wallet = await _wallet(session, user.id)
-    if wallet.balance < PREMIUM_CASE_COST:
-        raise HTTPException(status_code=400, detail="Недостаточно AniCoin для открытия Premium кейса")
-
-    reward = _pick_case_reward()
-    wallet.balance -= PREMIUM_CASE_COST
-    if reward["reward_type"] == "coins":
-        wallet.balance += int(reward["reward_value"])
-    else:
-        await _grant_user_premium_seconds(
-            session,
-            user_id=user.id,
-            seconds=int(reward["reward_value"]),
-            plan="premium_case",
-        )
-
-    opening = CaseOpening(
-        request_id=request_id,
-        user_id=user.id,
-        case_code="premium_case",
-        cost=PREMIUM_CASE_COST,
-        reward_type=reward["reward_type"],
-        reward_value=int(reward["reward_value"]),
-        reward_label=reward["reward_label"],
-    )
-    session.add(opening)
-    session.add(
-        WalletTransaction(
-            user_id=user.id,
-            kind="case_open",
-            amount=-PREMIUM_CASE_COST,
-            balance_after=wallet.balance,
-            reference=request_id,
-            details={"case": "premium_case", **reward},
-        )
-    )
-    await session.flush()
-    await session.commit()
-    return {
-        "opening_id": opening.id,
-        "request_id": request_id,
-        "cost": PREMIUM_CASE_COST,
-        **reward,
-        "balance": int(wallet.balance),
-        "replayed": False,
-    }
+    finally:
+        await integration_runtime.release_lock(lock_key)
 
 
 @router.get("/store/cases/history")
@@ -406,6 +434,7 @@ async def create_ad_order(
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(user.id, "ad-create", limit=5, window_seconds=60)
     await upsert_user(session, user)
     values = await _advertising_values(session)
     available = values[payload.placement]
@@ -440,6 +469,7 @@ async def create_ad_invoice(
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(user.id, "ad-invoice", limit=8, window_seconds=60)
     row = await session.get(AdvertisingOrder, order_id)
     if not row or row.user_id != user.id:
         raise HTTPException(status_code=404, detail="Рекламный заказ не найден")
@@ -512,6 +542,7 @@ async def send_support_message(
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
+    await enforce_rate_limit(user.id, "support-message", limit=10, window_seconds=60)
     await upsert_user(session, user)
     ticket = await _active_ticket(session, user.id, create=True)
     assert ticket is not None
@@ -604,7 +635,7 @@ async def admin_moderate_ad(
         raise HTTPException(status_code=400, detail="Оплаченный заказ нельзя отклонить")
     row.status = "approved" if payload.decision == "approve" else "rejected"
     row.moderation_note = payload.note.strip() or (
-        "Реклама одобрена. Оплатите заказ в Mini App."
+        "Реклама одобрена. Оплатите заказ в мини-приложение."
         if payload.decision == "approve"
         else "Реклама не прошла модерацию."
     )
@@ -825,20 +856,26 @@ async def validate_store_payment(
     user_id: int,
     total_amount: int,
     currency: str,
+    lock: bool = False,
 ) -> StorePayment:
     parsed = parse_store_payment_payload(payload)
     if currency != "XTR" or parsed["user_id"] != user_id:
         raise ValueError("Параметры платежа не совпадают")
-    payment = await session.get(StorePayment, int(parsed["payment_id"]))
+    query = select(StorePayment).where(StorePayment.id == int(parsed["payment_id"]))
+    if lock:
+        query = query.with_for_update()
+    payment = await session.scalar(query)
     if not payment or payment.invoice_payload != payload or payment.user_id != user_id:
         raise ValueError("Счёт не найден")
     if payment.status == "paid":
-        return payment
+        raise ValueError("Этот счёт уже оплачен")
+    if payment.status != "created":
+        raise ValueError("Счёт больше не активен")
     if payment.stars != total_amount:
         raise ValueError("Сумма платежа не совпадает")
     if payment.kind == "advertising":
         order = await session.get(AdvertisingOrder, payment.reference_id)
-        if not order or order.status != "approved":
+        if not order or order.status != "approved" or order.user_id != user_id:
             raise ValueError("Рекламный заказ не одобрен")
     return payment
 
@@ -852,43 +889,121 @@ async def complete_store_payment(
     currency: str,
     charge_id: str,
 ) -> dict[str, Any]:
-    existing_charge = await session.scalar(
-        select(StorePayment).where(StorePayment.telegram_payment_charge_id == charge_id)
-    )
-    if existing_charge:
-        return {"kind": existing_charge.kind, "payment_id": existing_charge.id, "already_paid": True}
+    if not charge_id or len(charge_id) > 255:
+        raise ValueError("Некорректный идентификатор платежа")
+
+    # PostgreSQL защищает строки FOR UPDATE, но SQLite игнорирует такие блокировки.
+    # Поэтому дополнительно сериализуем все платежи одного пользователя через Redis
+    # (или in-memory fallback для одиночного процесса).
+    lock_key = f"store-payment-user:{int(user_id)}"
+    if not await integration_runtime.acquire_lock(lock_key, ttl=30):
+        raise ValueError("Этот платёж уже обрабатывается. Подождите несколько секунд")
+
+    try:
+        existing_charge = await session.scalar(
+            select(StorePayment)
+            .where(StorePayment.telegram_payment_charge_id == charge_id)
+            .with_for_update()
+        )
+        if existing_charge:
+            if existing_charge.user_id != user_id or existing_charge.invoice_payload != payload:
+                raise ValueError("Идентификатор платежа уже принадлежит другому счёту")
+            result: dict[str, Any] = {
+                "kind": existing_charge.kind,
+                "payment_id": existing_charge.id,
+                "already_paid": True,
+            }
+            if existing_charge.kind == "coins":
+                wallet = await _wallet(session, user_id, lock=True)
+                result.update({"coins": int(existing_charge.coins), "balance": int(wallet.balance)})
+            elif existing_charge.kind == "advertising":
+                result.update({"order_id": existing_charge.reference_id, "stars": int(existing_charge.stars)})
+            return result
+
+        payment = await validate_store_payment(
+            session,
+            payload=payload,
+            user_id=user_id,
+            total_amount=total_amount,
+            currency=currency,
+            lock=True,
+        )
+        payment.status = "paid"
+        payment.telegram_payment_charge_id = charge_id
+        payment.paid_at = utcnow()
+        result = {"kind": payment.kind, "payment_id": payment.id, "already_paid": False}
+
+        if payment.kind == "coins":
+            wallet = await _wallet(session, user_id, lock=True)
+            wallet.balance = int(wallet.balance) + int(payment.coins)
+            session.add(
+                WalletTransaction(
+                    user_id=user_id,
+                    kind="coin_purchase",
+                    amount=payment.coins,
+                    balance_after=int(wallet.balance),
+                    stars=payment.stars,
+                    reference=payment.invoice_payload,
+                    details={"payment_id": payment.id},
+                )
+            )
+            result.update({"coins": int(payment.coins), "balance": int(wallet.balance)})
+        elif payment.kind == "advertising":
+            order = await session.scalar(
+                select(AdvertisingOrder)
+                .where(AdvertisingOrder.id == payment.reference_id)
+                .with_for_update()
+            )
+            if not order or order.user_id != user_id:
+                raise ValueError("Рекламный заказ не найден")
+            if order.status not in {"approved", "paid"}:
+                raise ValueError("Рекламный заказ нельзя оплатить в текущем состоянии")
+            order.status = "paid"
+            order.paid_at = utcnow()
+            order.moderation_note = "Оплата получена. Реклама ожидает запуска."
+            result.update({"order_id": order.id, "stars": order.total_stars})
+
+        await session.flush()
+        return result
+    finally:
+        await integration_runtime.release_lock(lock_key)
     payment = await validate_store_payment(
         session,
         payload=payload,
         user_id=user_id,
         total_amount=total_amount,
         currency=currency,
+        lock=True,
     )
-    if payment.status == "paid":
-        return {"kind": payment.kind, "payment_id": payment.id, "already_paid": True}
     payment.status = "paid"
     payment.telegram_payment_charge_id = charge_id
     payment.paid_at = utcnow()
-    result: dict[str, Any] = {"kind": payment.kind, "payment_id": payment.id, "already_paid": False}
+    result = {"kind": payment.kind, "payment_id": payment.id, "already_paid": False}
     if payment.kind == "coins":
-        wallet = await _wallet(session, user_id)
-        wallet.balance += payment.coins
+        wallet = await _wallet(session, user_id, lock=True)
+        wallet.balance = int(wallet.balance) + int(payment.coins)
         session.add(
             WalletTransaction(
                 user_id=user_id,
                 kind="coin_purchase",
                 amount=payment.coins,
-                balance_after=wallet.balance,
+                balance_after=int(wallet.balance),
                 stars=payment.stars,
                 reference=payment.invoice_payload,
                 details={"payment_id": payment.id},
             )
         )
-        result.update({"coins": payment.coins, "balance": wallet.balance})
+        result.update({"coins": int(payment.coins), "balance": int(wallet.balance)})
     elif payment.kind == "advertising":
-        order = await session.get(AdvertisingOrder, payment.reference_id)
-        if not order:
+        order = await session.scalar(
+            select(AdvertisingOrder)
+            .where(AdvertisingOrder.id == payment.reference_id)
+            .with_for_update()
+        )
+        if not order or order.user_id != user_id:
             raise ValueError("Рекламный заказ не найден")
+        if order.status not in {"approved", "paid"}:
+            raise ValueError("Рекламный заказ нельзя оплатить в текущем состоянии")
         order.status = "paid"
         order.paid_at = utcnow()
         order.moderation_note = "Оплата получена. Реклама ожидает запуска."

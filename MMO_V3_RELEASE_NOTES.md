@@ -1,6 +1,6 @@
-# AniGuard Naruto MMO V3
+# AniGuard мир шиноби V3
 
-MMO V3 is an additive update on top of the full working MMO V2 build. It does not replace AniGuard's admin panel, moderation, Premium/store, Mini App, group controls, media-safety, or previous Naruto RPG/MMO systems.
+MMO V3 is an additive update on top of the full working MMO V2 build. It does not replace AniGuard's admin panel, moderation, Премиум/store, мини-приложение, group controls, media-safety, or previous игра мира шиноби/MMO systems.
 
 ## New MMO V3 systems
 

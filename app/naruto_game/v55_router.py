@@ -35,7 +35,7 @@ async def director_handler(message: Message) -> None:
     wars = snapshot.get("wars") or []
     war_lines = [f"• {war['attacker']} vs {war['defender']} — {war['score'][0]}:{war['score'][1]}" for war in wars[:5]] or ["• Активных войн нет"]
     await message.answer(
-        "🌍 <b>MMO Director 2.0</b>\n\n"
+        "🌍 <b>Режиссёр мира шиноби 2.0</b>\n\n"
         f"Тик мира: <b>{snapshot.get('tick')}</b>\n"
         f"Эпоха: <b>{snapshot.get('epoch')}</b>\n"
         f"Напряжение: <b>{snapshot.get('tension')}%</b>\n\n"
@@ -74,7 +74,7 @@ async def mission55_handler(message: Message) -> None:
             f"Осложнение: {mission.obstacle}\n"
             f"Поворот: {mission.twist}\n"
             f"Ключевой выбор: {mission.choice}\n\n"
-            f"Награда: {mission.reward_ryo} рё\nЭнергия: -{mission.energy_cost}\nID: <code>{mission.key}</code>"
+            f"Награда: {mission.reward_ryo} рё\nЭнергия: -{mission.energy_cost}\nИдентификатор: <code>{mission.key}</code>"
         )
     except Exception as exc:
         await _error(message, exc)
@@ -96,7 +96,7 @@ async def match55_handler(message: Message, command: CommandObject) -> None:
                 opponent_id = await integration_runtime.queue_pop(queue_key, exclude=str(profile.user_id))
                 if opponent_id is None:
                     size = await integration_runtime.queue_size(queue_key)
-                    await message.answer(f"⏳ Вы в очереди PvP {mode}. Сейчас ожидают: {size}.")
+                    await message.answer(f"⏳ Вы в очереди боя игроков. Режим: {mode}. Сейчас ожидают: {size}.")
                     return
                 await integration_runtime.queue_remove(queue_key, str(profile.user_id))
                 opponent = await session.get(type(profile), int(opponent_id))
@@ -118,7 +118,7 @@ async def match55_handler(message: Message, command: CommandObject) -> None:
             await message.answer("⚔️ Сейчас подходящих соперников нет.")
             return
         lines = [f"• <code>{item.user_id}</code> — рейтинг {item.rating}, сила {item.power}" for item in candidates]
-        await message.answer(f"⚔️ <b>PvP 2.0 — {mode}</b>\n\n" + "\n".join(lines) + f"\n\nОчередь: <code>/match55 queue {mode}</code>")
+        await message.answer(f"⚔️ <b>Бои игроков 2.0 — {mode}</b>\n\n" + "\n".join(lines) + f"\n\nОчередь: <code>/match55 queue {mode}</code>")
     except Exception as exc:
         await _error(message, exc)
 
@@ -187,7 +187,7 @@ async def tax55_handler(message: Message, command: CommandObject) -> None:
             try:
                 value = float(raw)
             except ValueError:
-                raise GameError("Использование: /tax55 3")
+                raise GameError("Укажите размер налога от 0 до 5 процентов.")
             if value < 0 or value > 5:
                 raise GameError("Налог можно установить только от 0 до 5%.")
             value = await economy_service_v2.set_tax(session, profile.village, value)
@@ -223,15 +223,15 @@ async def npc_memory_handler(message: Message, command: CommandObject) -> None:
         raw = (command.args or "").strip()
         npc, sep, query = raw.partition(" ")
         if not sep or not query:
-            raise ValueError("Использование: /npcmemory55 kakashi что он помнит о миссии")
+            raise ValueError("Выберите персонажа мира и задайте вопрос о его воспоминаниях.")
         async with SessionFactory() as session:
             await require_profile(session, message.from_user.id)
             memories = await npc_memory_service_v2.recall(session, user_id=message.from_user.id, npc_key=npc, query=query)
         if not memories:
-            await message.answer("🧠 У этого NPC пока нет важных воспоминаний о вас.")
+            await message.answer("🧠 У этого персонажа мира пока нет важных воспоминаний о вас.")
             return
         lines = [f"• {row.text}" for row in memories]
-        await message.answer(f"🧠 <b>Память NPC: {npc}</b>\n\n" + "\n".join(lines))
+        await message.answer(f"🧠 <b>Память персонажа мира: {npc}</b>\n\n" + "\n".join(lines))
     except Exception as exc:
         await _error(message, exc)
 
@@ -246,14 +246,14 @@ async def war55_handler(message: Message, command: CommandObject) -> None:
                 if profile.ninja_rank != "kage":
                     raise GameError("Объявлять мобилизацию может только Каге.")
                 if len(parts) < 2 or parts[1] not in VILLAGES:
-                    raise GameError("Использование: /war55 start kiri")
+                    raise GameError("Выберите деревню-противника в разделе войны.")
                 war = await village_war_service.start(session, profile.village, parts[1])
                 await session.commit()
                 await message.answer(f"🏯 Мобилизация началась: <b>{war.attacker}</b> против <b>{war.defender}</b>. Война #{war.id}.")
                 return
             if parts and parts[0] in {"fight", "бой", "contribute", "supply", "снабжение", "recon", "разведка"}:
                 if len(parts) < 2 or not parts[1].isdigit():
-                    raise GameError("Использование: /war55 fight ID | supply ID | recon ID")
+                    raise GameError("Выберите действие войны: бой, снабжение или разведка.")
                 action = parts[0]
                 kind = "logistics" if action in {"supply", "снабжение"} else "recon" if action in {"recon", "разведка"} else "front"
                 energy_cost = 8 if kind == "logistics" else 10 if kind == "recon" else 12
@@ -291,7 +291,7 @@ async def war55_handler(message: Message, command: CommandObject) -> None:
         lines = [f"• #{war.id} {war.attacker} vs {war.defender}: {war.attacker_score}:{war.defender_score} ({war.status})" for war in wars]
         await message.answer(
             "🏯 <b>Войны деревень</b>\n\n" + "\n".join(lines)
-            + "\n\n⚔️ /war55 fight ID\n📦 /war55 supply ID\n🕵 /war55 recon ID"
+            + "\n\n⚔️ Бой на фронте\n📦 Снабжение фронта\n🕵 Разведка противника"
         )
     except Exception as exc:
         await _error(message, exc)
@@ -302,7 +302,7 @@ async def capture55_handler(message: Message, command: CommandObject) -> None:
     try:
         territory = (command.args or "").strip().casefold()
         if not territory:
-            raise GameError("Использование: /capture55 forest-border")
+            raise GameError("Выберите территорию для захвата на карте мира.")
         async with SessionFactory() as session:
             profile = await require_profile(session, message.from_user.id)
             result = await live_world_service.capture(session, territory, profile.village, power=combat_power(profile))

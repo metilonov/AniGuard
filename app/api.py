@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -20,6 +21,7 @@ from app.bot import bot, moderation_response, render_custom_template
 from app.game_action_catalog import default_game_actions
 from app.defaults import BASIC_MODERATION_COMMANDS, PREMIUM_SETTING_KEYS, default_basic_commands
 from app.config import get_settings
+from app.upload_security import sanitize_image_bytes
 from app.db import SessionFactory, get_session
 from app.models import (
     AdminActionLog,
@@ -62,14 +64,14 @@ from app.pricing import PREMIUM_PLANS
 from app.schemas import (
     ActionRequest,
     AdminBlockRequest,
-    AdminPremiumRequest,
+    AdminПремиумRequest,
     CustomCommandCreate,
     CustomCommandUpdate,
     GameCommandCreate,
     GameCommandUpdate,
     MemberRoleUpdate,
     PenaltyStatusUpdate,
-    PremiumInvoiceRequest,
+    ПремиумInvoiceRequest,
     ReportDecision,
     RPCommandCreate,
     RPCommandUpdate,
@@ -89,7 +91,7 @@ from app.schemas import (
     AdminSystemSettingsRequest,
     AdminReportCloseRequest,
     AdminDirectMessageRequest,
-    AdminBulkPremiumRequest,
+    AdminBulkПремиумRequest,
     AdminCaseCloseRequest,
     AdminAppealDecisionRequest,
     AdminSecurityModeRequest,
@@ -104,7 +106,7 @@ from app.schemas import (
     StylePackModerationRequest,
     ChatStyleApplyRequest,
 )
-from app.security import TelegramUser, current_telegram_user
+from app.security import (TelegramUser, current_telegram_user, ensure_owner_identity, enforce_rate_limit, create_media_access_token, verify_media_access_token)
 from app.monitoring import resource_monitor
 from app.response_styles import (
     ACTION_TITLES as RESPONSE_ACTION_TITLES,
@@ -173,6 +175,7 @@ from app.services import (
 
 router = APIRouter(prefix="/api")
 settings = get_settings()
+logger = logging.getLogger(__name__)
 UPLOAD_DIR = settings.data_dir / "uploads"
 WELCOME_DIR = UPLOAD_DIR / "welcome"
 ADMIN_AVATAR_DIR = UPLOAD_DIR / "admin"
@@ -192,7 +195,18 @@ def _admin_avatar_url() -> str | None:
     file = _admin_avatar_file()
     if file is None:
         return None
-    return f"/api/admin/avatar?v={int(file.stat().st_mtime)}"
+    token = create_media_access_token("admin-avatar", 0, ttl_seconds=3600)
+    return f"/api/admin/avatar?v={int(file.stat().st_mtime)}&token={token}"
+
+
+def _user_avatar_url(user_id: int) -> str:
+    token = create_media_access_token("user-avatar", int(user_id), ttl_seconds=3600)
+    return f"/api/avatars/{int(user_id)}?token={token}"
+
+
+def _welcome_photo_url(chat_id: int) -> str:
+    token = create_media_access_token("welcome", int(chat_id), ttl_seconds=3600)
+    return f"/api/media/welcome/{int(chat_id)}?v={int(utcnow().timestamp())}&token={token}"
 
 
 def http_error(exc: Exception) -> HTTPException:
@@ -200,7 +214,11 @@ def http_error(exc: Exception) -> HTTPException:
         return HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=str(exc))
     if isinstance(exc, ValueError):
         return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    return HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc))
+    logger.exception("Необработанная ошибка API", exc_info=exc)
+    return HTTPException(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        detail="Внутренняя ошибка AniGuard",
+    )
 
 
 async def ensure_admin(chat_id: int, user: TelegramUser) -> None:
@@ -217,8 +235,7 @@ async def ensure_admin(chat_id: int, user: TelegramUser) -> None:
 
 
 def ensure_bot_admin(user: TelegramUser) -> None:
-    if user.id not in settings.admin_ids:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Раздел доступен только владельцу AniGuard")
+    ensure_owner_identity(user)
 
 
 @router.get("/health")
@@ -267,7 +284,7 @@ async def get_me(
         "first_name": first_name,
         "last_name": last_name,
         "username": username,
-        "avatar_url": f"/api/avatars/{user.id}",
+        "avatar_url": _user_avatar_url(user.id),
         "created_at": created_at.isoformat(),
         "is_bot_admin": user.id in settings.admin_ids,
         "premium": premium["active"],
@@ -383,7 +400,7 @@ async def get_chat_profile(
                 "username": admin_user.username,
                 "status": status_value,
                 "custom_title": getattr(admin, "custom_title", None),
-                "avatar_url": f"/api/avatars/{admin_user.id}",
+                "avatar_url": _user_avatar_url(admin_user.id),
             }
             admin_rows.append(row)
             if admin.status == ChatMemberStatus.CREATOR:
@@ -450,7 +467,7 @@ async def put_settings(
             key in premium_keys and value != current_settings.get(key)
             for key, value in payload.settings.items()
         ):
-            raise PermissionError("Эти настройки доступны только с AniGuard Premium")
+            raise PermissionError("Эти настройки доступны только с AniGuard Премиум")
         updated = await update_chat_settings(session, chat_id, payload.settings)
         await session.commit()
         return {"settings": updated, "premium": premium_access}
@@ -502,7 +519,7 @@ async def get_members(
             "first_name": db_user.first_name,
             "last_name": db_user.last_name,
             "full_name": " ".join(filter(None, [db_user.first_name, db_user.last_name])),
-            "avatar_url": f"/api/avatars/{db_user.id}",
+            "avatar_url": _user_avatar_url(db_user.id),
             "role": normalize_role(membership.role),
             "role_level": role_level(membership.role),
             "role_name": role_name(membership.role),
@@ -569,7 +586,7 @@ async def get_member_details(
         "first_name": db_user.first_name,
         "last_name": db_user.last_name,
         "full_name": " ".join(filter(None, [db_user.first_name, db_user.last_name])),
-        "avatar_url": f"/api/avatars/{db_user.id}",
+        "avatar_url": _user_avatar_url(db_user.id),
         "role": normalize_role(membership.role),
         "role_level": role_level(membership.role),
         "role_name": role_name(membership.role),
@@ -620,7 +637,7 @@ async def update_member_role(
             target_id=member_id,
             new_role=payload.role,
             duration_seconds=payload.duration_seconds,
-            reason=payload.reason or "Изменение роли через Mini App",
+            reason=payload.reason or "Изменение роли через мини-приложение",
             source="mini_app",
         )
         await session.commit()
@@ -654,7 +671,7 @@ async def update_member_penalty_status(
             target_id=member_id,
             status=payload.status,
             duration_seconds=payload.duration_seconds,
-            reason=payload.reason or "Изменение штрафного статуса через Mini App",
+            reason=payload.reason or "Изменение штрафного статуса через мини-приложение",
             bot=bot,
         )
         await session.commit()
@@ -969,7 +986,7 @@ async def create_rp(
     if not premium_access and (count or 0) >= 25:
         raise HTTPException(status_code=403, detail="The free plan allows up to 25 RP commands")
     if payload.is_premium and not premium_access:
-        raise HTTPException(status_code=403, detail="Premium RP commands require an active subscription")
+        raise HTTPException(status_code=403, detail="Премиум RP commands require an active subscription")
     existing = await session.scalar(
         select(RPCommand).where(RPCommand.chat_id == chat_id, func.lower(RPCommand.name) == payload.name.lower())
     )
@@ -998,7 +1015,7 @@ async def update_rp(
     chat = await get_chat_or_raise(session, chat_id)
     update = payload.model_dump(exclude_unset=True)
     if update.get("is_premium") and not await has_premium_access(session, chat_id=chat_id, user_id=user.id):
-        raise HTTPException(status_code=403, detail="Premium RP commands require an active subscription")
+        raise HTTPException(status_code=403, detail="Премиум RP commands require an active subscription")
     for key, value in update.items():
         setattr(row, key, value)
     await session.commit()
@@ -1060,9 +1077,9 @@ async def create_rule(
     if not premium_access and (count or 0) >= 5:
         raise HTTPException(status_code=403, detail="The free plan allows up to 5 moderation rules")
     if premium_access and (count or 0) >= 100:
-        raise HTTPException(status_code=403, detail="The Premium plan allows up to 100 moderation rules")
+        raise HTTPException(status_code=403, detail="The Премиум plan allows up to 100 moderation rules")
     if payload.is_premium and not premium_access:
-        raise HTTPException(status_code=403, detail="Premium rules require an active subscription")
+        raise HTTPException(status_code=403, detail="Премиум rules require an active subscription")
     row = ModerationRule(chat_id=chat_id, created_by=user.id, **payload.model_dump())
     session.add(row)
     await session.commit()
@@ -1152,9 +1169,10 @@ async def premium_plans(
 @router.post("/chats/{chat_id}/premium/invoice")
 async def premium_invoice(
     chat_id: int,
-    payload: PremiumInvoiceRequest,
+    payload: ПремиумInvoiceRequest,
     user: TelegramUser = Depends(current_telegram_user),
 ) -> dict[str, str]:
+    await enforce_rate_limit(user.id, "premium-invoice", limit=8, window_seconds=60)
     await ensure_admin(chat_id, user)
     try:
         link, invoice_payload = await create_invoice_link(
@@ -1169,7 +1187,7 @@ async def premium_invoice(
 
 
 # ---------------------------------------------------------------------------
-# Premium custom moderation commands
+# Премиум custom moderation commands
 # ---------------------------------------------------------------------------
 
 async def require_constructor_premium(
@@ -1178,7 +1196,7 @@ async def require_constructor_premium(
     chat_id: int | None,
     user: TelegramUser,
 ) -> None:
-    """Allow the constructor for Premium accounts or Premium chats only."""
+    """Allow the constructor for Премиум accounts or Премиум chats only."""
     if chat_id is not None:
         await ensure_admin(chat_id, user)
         if await has_premium_access(session, chat_id=chat_id, user_id=user.id):
@@ -1187,7 +1205,7 @@ async def require_constructor_premium(
         return
     raise HTTPException(
         status_code=403,
-        detail="Конструктор доступен только Premium-аккаунтам и Premium-беседам",
+        detail="Конструктор доступен только Премиум-аккаунтам и Премиум-беседам",
     )
 
 
@@ -1237,7 +1255,7 @@ async def create_custom_command(
     await ensure_admin(chat_id, user)
     await require_constructor_premium(session, chat_id=chat_id, user=user)
     if not await has_premium_access(session, chat_id=chat_id, user_id=user.id):
-        raise HTTPException(status_code=403, detail="Конструктор команд модерации доступен с Premium")
+        raise HTTPException(status_code=403, detail="Конструктор команд модерации доступен с Премиум")
     trigger = payload.trigger.strip().casefold().lstrip("/")
     if not trigger or "\n" in trigger:
         raise HTTPException(status_code=400, detail="Некорректный триггер команды")
@@ -1266,7 +1284,7 @@ async def update_custom_command(
     await ensure_admin(chat_id, user)
     await require_constructor_premium(session, chat_id=chat_id, user=user)
     if not await has_premium_access(session, chat_id=chat_id, user_id=user.id):
-        raise HTTPException(status_code=403, detail="Команды заморожены до продления Premium")
+        raise HTTPException(status_code=403, detail="Команды заморожены до продления Премиум")
     row = await session.get(CustomCommand, command_id)
     if not row or row.chat_id != chat_id:
         raise HTTPException(status_code=404, detail="Кастомная команда не найдена")
@@ -1440,11 +1458,15 @@ async def delete_game_command(
 
 
 @router.get("/admin/avatar", include_in_schema=False)
-async def admin_avatar() -> FileResponse:
+async def admin_avatar(token: str = Query(default="")) -> FileResponse:
+    try:
+        verify_media_access_token("admin-avatar", 0, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Ссылка на аватар недействительна") from exc
     file = _admin_avatar_file()
     if file is None:
         raise HTTPException(status_code=404, detail="Аватар администратора не настроен")
-    return FileResponse(file, headers={"Cache-Control": "public, max-age=3600"})
+    return FileResponse(file, headers={"Cache-Control": "private, max-age=900"})
 
 
 @router.post("/admin/profile/avatar")
@@ -1454,21 +1476,15 @@ async def upload_admin_avatar(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     ensure_bot_admin(user)
-    allowed = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-    }
-    suffix = allowed.get(avatar.content_type or "")
-    if suffix is None:
-        raise HTTPException(status_code=400, detail="Поддерживаются JPG, PNG и WEBP")
-    content = await avatar.read()
-    if not content or len(content) > 5 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Размер изображения должен быть от 1 байта до 5 МБ")
+    content = await avatar.read(5 * 1024 * 1024 + 1)
+    try:
+        safe_content, suffix = sanitize_image_bytes(content, max_bytes=5 * 1024 * 1024)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     for existing in ADMIN_AVATAR_DIR.glob("avatar.*"):
         existing.unlink(missing_ok=True)
     target = ADMIN_AVATAR_DIR / f"avatar{suffix}"
-    target.write_bytes(content)
+    target.write_bytes(safe_content)
     await _write_admin_log(
         session,
         admin_id=user.id,
@@ -1597,7 +1613,7 @@ async def admin_entities(
 
 @router.post("/admin/premium")
 async def admin_set_premium(
-    payload: AdminPremiumRequest,
+    payload: AdminПремиумRequest,
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
@@ -1673,14 +1689,18 @@ async def admin_logs(
 
 
 # ---------------------------------------------------------------------------
-# Extended Mini App integrations: avatars, members, group content, CAPTCHA,
-# editable built-in moderation commands, and effective Premium information.
+# Extended мини-приложение integrations: avatars, members, group content, CAPTCHA,
+# editable built-in moderation commands, and effective Премиум information.
 # ---------------------------------------------------------------------------
 
 
 @router.get("/avatars/{user_id}", include_in_schema=False)
-async def get_avatar(user_id: int) -> Response:
-    """Proxy a Telegram profile photo without exposing the bot token."""
+async def get_avatar(user_id: int, token: str = Query(default="")) -> Response:
+    """Проксирует фото Telegram только по короткоживущей подписанной ссылке."""
+    try:
+        verify_media_access_token("user-avatar", user_id, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Ссылка на аватар недействительна") from exc
     try:
         photos = await bot.get_user_profile_photos(user_id, limit=1)
         if not photos.photos:
@@ -1694,7 +1714,7 @@ async def get_avatar(user_id: int) -> Response:
         return Response(
             content=buffer.getvalue(),
             media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=900"},
+            headers={"Cache-Control": "private, max-age=900"},
         )
     except HTTPException:
         raise
@@ -1703,8 +1723,12 @@ async def get_avatar(user_id: int) -> Response:
 
 
 @router.get("/chat-avatars/{chat_id}", include_in_schema=False)
-async def get_chat_avatar(chat_id: int) -> Response:
-    """Proxy the current Telegram group photo without exposing the bot token."""
+async def get_chat_avatar(chat_id: int, token: str = Query(default="")) -> Response:
+    """Проксирует фото закрытой группы только по подписанной ссылке."""
+    try:
+        verify_media_access_token("chat-avatar", chat_id, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Ссылка на аватар группы недействительна") from exc
     try:
         async with SessionFactory() as session:
             chat = await session.get(Chat, chat_id)
@@ -1724,7 +1748,7 @@ async def get_chat_avatar(chat_id: int) -> Response:
         return Response(
             content=buffer.getvalue(),
             media_type="image/jpeg",
-            headers={"Cache-Control": "public, max-age=3600"},
+            headers={"Cache-Control": "private, max-age=900"},
         )
     except HTTPException:
         raise
@@ -1733,7 +1757,11 @@ async def get_chat_avatar(chat_id: int) -> Response:
 
 
 @router.get("/media/welcome/{chat_id}", include_in_schema=False)
-async def get_public_welcome_photo(chat_id: int) -> FileResponse:
+async def get_public_welcome_photo(chat_id: int, token: str = Query(default="")) -> FileResponse:
+    try:
+        verify_media_access_token("welcome", chat_id, token)
+    except ValueError as exc:
+        raise HTTPException(status_code=403, detail="Ссылка на фотографию недействительна") from exc
     async with SessionFactory() as session:
         try:
             merged = await get_merged_settings(session, chat_id)
@@ -1749,7 +1777,7 @@ async def get_public_welcome_photo(chat_id: int) -> FileResponse:
         raise HTTPException(status_code=404, detail="Некорректный путь фотографии") from exc
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Фотография не найдена")
-    return FileResponse(path, headers={"Cache-Control": "public, max-age=300"})
+    return FileResponse(path, headers={"Cache-Control": "private, max-age=300"})
 
 
 @router.get("/chats/{chat_id}/group-rules")
@@ -1795,7 +1823,7 @@ async def get_welcome_settings(
         "text": str(merged.get("welcome_text") or ""),
         "after_captcha": bool(merged.get("welcome_after_captcha", True)),
         "photo_name": photo_name,
-        "photo_url": f"/api/media/welcome/{chat_id}?v={int(utcnow().timestamp())}" if photo_name else None,
+        "photo_url": _welcome_photo_url(chat_id) if photo_name else None,
     }
 
 
@@ -1825,7 +1853,7 @@ async def put_welcome_settings(
         "text": updated["welcome_text"],
         "after_captcha": updated["welcome_after_captcha"],
         "photo_name": updated.get("welcome_photo_name") or "",
-        "photo_url": f"/api/media/welcome/{chat_id}?v={int(utcnow().timestamp())}" if updated.get("welcome_photo_name") else None,
+        "photo_url": _welcome_photo_url(chat_id) if updated.get("welcome_photo_name") else None,
     }
 
 
@@ -1837,26 +1865,18 @@ async def upload_welcome_photo(
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:
     await ensure_admin(chat_id, user)
-    allowed = {
-        "image/jpeg": ".jpg",
-        "image/png": ".png",
-        "image/webp": ".webp",
-    }
-    suffix = allowed.get(photo.content_type or "")
-    if suffix is None:
-        raise HTTPException(status_code=400, detail="Поддерживаются JPG, PNG и WEBP")
-    content = await photo.read()
-    if not content:
-        raise HTTPException(status_code=400, detail="Файл пуст")
-    if len(content) > 8 * 1024 * 1024:
-        raise HTTPException(status_code=400, detail="Размер фотографии не должен превышать 8 МБ")
+    content = await photo.read(8 * 1024 * 1024 + 1)
+    try:
+        safe_content, suffix = sanitize_image_bytes(content, max_bytes=8 * 1024 * 1024)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     for existing in WELCOME_DIR.glob(f"{chat_id}.*"):
         try:
             existing.unlink()
         except OSError:
             pass
     target = WELCOME_DIR / f"{chat_id}{suffix}"
-    target.write_bytes(content)
+    target.write_bytes(safe_content)
     updated = await update_chat_settings(
         session,
         chat_id,
@@ -1868,7 +1888,7 @@ async def upload_welcome_photo(
     await session.commit()
     return {
         "photo_name": updated["welcome_photo_name"],
-        "photo_url": f"/api/media/welcome/{chat_id}?v={int(utcnow().timestamp())}",
+        "photo_url": _welcome_photo_url(chat_id),
     }
 
 
@@ -1995,7 +2015,7 @@ async def update_basic_command(
     await ensure_admin(chat_id, user)
     premium = await premium_access_details(session, chat_id=chat_id, user_id=user.id)
     if not premium["active"]:
-        raise HTTPException(status_code=403, detail="Редактор основных команд доступен только с AniGuard Premium")
+        raise HTTPException(status_code=403, detail="Редактор основных команд доступен только с AniGuard Премиум")
     if command_key not in BASIC_MODERATION_COMMANDS:
         raise HTTPException(status_code=404, detail="Команда не найдена")
     trigger = payload.trigger.strip().lstrip("/").strip()
@@ -2042,7 +2062,7 @@ async def get_premium_status(
                 "last_name": db_owner.last_name,
                 "full_name": " ".join(filter(None, [db_owner.first_name, db_owner.last_name])),
                 "username": db_owner.username,
-                "avatar_url": f"/api/avatars/{db_owner.id}",
+                "avatar_url": _user_avatar_url(db_owner.id),
             }
     until = details["until"]
     remaining_seconds = max(0, int((until - utcnow()).total_seconds())) if until else None
@@ -2284,7 +2304,7 @@ async def search_style_pack(
         "id": row.creator_id,
         "name": " ".join(filter(None, [creator.first_name, creator.last_name])) if creator else "Автор стиля",
         "username": creator.username if creator else None,
-        "avatar_url": f"/api/avatars/{row.creator_id}",
+        "avatar_url": _user_avatar_url(row.creator_id),
     }
     return result
 
@@ -2359,7 +2379,7 @@ async def admin_style_queue(
             "id": row.creator_id,
             "name": " ".join(filter(None, [creator.first_name, creator.last_name])) if creator else "User",
             "username": creator.username if creator else None,
-            "avatar_url": f"/api/avatars/{row.creator_id}",
+            "avatar_url": _user_avatar_url(row.creator_id),
         }
         items.append(item)
     return {"items": items}
@@ -2398,9 +2418,9 @@ async def admin_style_decision(
 
 
 ADMIN_EVENT_LABELS: dict[str, str] = {
-    "grant_premium": "Выдан Premium",
-    "premium_granted": "Выдан Premium",
-    "premium_bulk": "Выполнено массовое продление Premium",
+    "grant_premium": "Выдан Премиум",
+    "premium_granted": "Выдан Премиум",
+    "premium_bulk": "Выполнено массовое продление Премиум",
     "coin_add": "Начислены AniCoin",
     "coin_subtract": "Списаны AniCoin",
     "coin_set": "Изменён баланс AniCoin",
@@ -2597,7 +2617,7 @@ async def admin_dashboard(
                 "blocked": block is not None,
                 "status": "Заблокирован" if block else "Активен" if last_seen and as_utc(last_seen) and as_utc(last_seen) >= week_ago else "Неактивен",
                 "chats": chats_for_user,
-                "avatar_url": f"/api/avatars/{row.id}",
+                "avatar_url": _user_avatar_url(row.id),
             }
         )
 
@@ -2653,7 +2673,7 @@ async def admin_dashboard(
             "id": f"PAY-{row.id}",
             "userId": row.user_id,
             "chatId": row.chat_id,
-            "item": f"Premium {row.plan_code}",
+            "item": f"Премиум {row.plan_code}",
             "amount": row.stars,
             "date": _iso(row.created_at),
             "status": "Оплачено",
@@ -2713,7 +2733,7 @@ async def admin_dashboard(
     promos_payload = [
         {
             "code": row.code,
-            "reward": f"Premium {row.reward_value} дней" if row.reward_type == "premium" else f"{row.reward_value} AniCoin",
+            "reward": f"Премиум {row.reward_value} дней" if row.reward_type == "premium" else f"{row.reward_value} AniCoin",
             "rewardType": row.reward_type,
             "rewardValue": row.reward_value,
             "uses": row.uses,
@@ -2748,7 +2768,7 @@ async def admin_dashboard(
             "user_id": event_user_id or None,
             "username": username,
             "display_name": display_name,
-            "avatar_url": f"/api/avatars/{event_user_id}" if event_user_id else None,
+            "avatar_url": _user_avatar_url(event_user_id) if event_user_id else None,
             "time": _iso(row.created_at),
             "event": label,
             "text": f"{label} · {username} {event_user_id}".strip(),
@@ -2772,7 +2792,7 @@ async def admin_dashboard(
             "active7": active_7,
             "chats": chat_count,
             "premiumChats": premium_chats,
-            "expiringPremium": expiring_premium,
+            "expiringПремиум": expiring_premium,
             "revenue": revenue,
             "revenueStars": revenue,
             "revenueByn": revenue_byn,
@@ -3669,7 +3689,7 @@ async def admin_direct_message(
 
 @router.post("/admin/premium/bulk")
 async def admin_bulk_premium(
-    payload: AdminBulkPremiumRequest,
+    payload: AdminBulkПремиумRequest,
     user: TelegramUser = Depends(current_telegram_user),
     session: AsyncSession = Depends(get_session),
 ) -> dict[str, Any]:

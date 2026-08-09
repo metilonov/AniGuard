@@ -1,4 +1,4 @@
-# Naruto MMO V5.3 Static UI Fix
+# мир шиноби V5.3 Static UI Fix
 
 Исправления:
 - все GIF/MP4 заменены на обычные PNG-изображения;

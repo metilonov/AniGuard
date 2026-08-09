@@ -124,7 +124,7 @@ def _expanded_command_responses(number: int, name: str, description: str, action
     return ordinary, naruto
 
 
-# 101–180. Advanced or destructive tools are Premium. Unsupported Telegram API
+# 101–180. Advanced or destructive tools are Премиум. Unsupported Telegram API
 # operations are represented by safe, explicit handlers instead of pretending
 # that IP bans, cross-platform bans or chat recreation are possible.
 _ANIME = [
@@ -251,7 +251,7 @@ for number, name, trigger, description, action, premium, duration, amount, speci
         description,
         action,
         aliases=aliases,
-        category="Premium-команды" if premium else "Обычные команды",
+        category="Премиум-команды" if premium else "Обычные команды",
         premium=premium,
         duration=duration,
         amount=amount,

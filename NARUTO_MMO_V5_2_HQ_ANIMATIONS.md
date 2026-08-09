@@ -1,4 +1,4 @@
-# AniGuard Naruto MMO V5.2 — HQ Animations
+# AniGuard мир шиноби V5.2 — HQ Animations
 
 Исправление качества анимаций V5.1.
 

@@ -315,11 +315,20 @@ def _extract_pillow_frames(
     payload: bytes,
     max_frames: int,
 ) -> list[Image.Image]:
-    with Image.open(io.BytesIO(payload)) as image:
+    with Image.open(io.BytesIO(payload), formats=("JPEG", "PNG", "WEBP", "GIF")) as image:
+        width, height = map(int, image.size)
+        max_pixels = max(1_000_000, _env_int("LOCAL_MEDIA_MAX_PIXELS", 25_000_000))
+        max_dimension = max(1024, _env_int("LOCAL_MEDIA_MAX_DIMENSION", 8192))
+        if width <= 0 or height <= 0 or width > max_dimension or height > max_dimension:
+            raise ValueError("Недопустимые размеры изображения")
+        if width * height > max_pixels:
+            raise ValueError("Изображение слишком большое для безопасной проверки")
         frame_count = max(
             1,
             int(getattr(image, "n_frames", 1)),
         )
+        if frame_count > max(30, _env_int("LOCAL_MEDIA_MAX_CONTAINER_FRAMES", 3000)):
+            raise ValueError("В медиафайле слишком много кадров")
         frames: list[Image.Image] = []
 
         for index in _sample_indices(frame_count, max_frames):
@@ -360,6 +369,8 @@ def _probe_duration(
             [
                 ffmpeg_exe,
                 "-hide_banner",
+                "-protocol_whitelist",
+                "file,pipe",
                 "-i",
                 str(input_path),
             ],
@@ -450,6 +461,8 @@ def _extract_video_frames(
                         "-hide_banner",
                         "-loglevel",
                         "error",
+                        "-protocol_whitelist",
+                        "file,pipe",
                         "-ss",
                         f"{timestamp:.3f}",
                         "-i",
@@ -485,7 +498,8 @@ def _extract_video_frames(
 
             try:
                 with Image.open(
-                    io.BytesIO(completed.stdout)
+                    io.BytesIO(completed.stdout),
+                    formats=("PNG",),
                 ) as image:
                     frames.append(
                         _normalize_frame(image.copy())

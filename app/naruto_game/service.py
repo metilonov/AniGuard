@@ -694,7 +694,7 @@ async def active_battle_text(session: AsyncSession, user_id: int) -> str | None:
     return battle_text(row.state) if row else None
 
 
-async def draw_card(session: AsyncSession, user_id: int) -> str:
+async def draw_card_result(session: AsyncSession, user_id: int) -> tuple[str, str]:
     profile = await require_profile(session, user_id)
     price = 1500
     if profile.ryo < price:
@@ -732,13 +732,33 @@ async def draw_card(session: AsyncSession, user_id: int) -> str:
     count = int(await session.scalar(select(func.count()).select_from(NinjaCard).where(NinjaCard.user_id == user_id)) or 0)
     if count >= 50:
         _add_achievement(profile, "collector")
-    return (
+    text = (
         f"🎴 <b>{card.name}</b>\n"
         f"Редкость: <b>{card.rarity}</b>\n"
         f"⭐ {row.stars}/6 · ❤️ {card.hp} · ⚔️ {card.attack} · 🛡 {card.defense}\n"
         + ("♻️ Дубликат превращён во фрагменты/звёзды." if duplicate else "✨ Новая карточка в коллекции.")
         + f"\nГарант: {pity}/80"
     )
+    return text, card.key
+
+
+async def draw_card(session: AsyncSession, user_id: int) -> str:
+    text, _ = await draw_card_result(session, user_id)
+    return text
+
+
+async def get_owned_card(session: AsyncSession, user_id: int, card_key: str) -> NinjaCard | None:
+    return await session.scalar(
+        select(NinjaCard).where(NinjaCard.user_id == user_id, NinjaCard.card_key == card_key)
+    )
+
+
+async def owned_cards(session: AsyncSession, user_id: int) -> list[NinjaCard]:
+    await require_profile(session, user_id)
+    rows = list((await session.scalars(select(NinjaCard).where(NinjaCard.user_id == user_id))).all())
+    rarity_order = {"Mythic": 0, "SSS": 1, "SS": 2, "S": 3, "A": 4, "B": 5}
+    rows.sort(key=lambda row: (rarity_order.get(CARDS.get(row.card_key).rarity if CARDS.get(row.card_key) else "B", 9), row.card_key))
+    return rows
 
 
 async def cards_text(session: AsyncSession, user_id: int) -> str:

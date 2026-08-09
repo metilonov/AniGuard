@@ -17,7 +17,7 @@ from app.models import Membership
 from app.roles import normalize_penalty_status
 from app.services import active_restrictions, refresh_membership_state
 
-from .content import BOSSES, CRAFT_RECIPES, ITEMS, PROFESSIONS, SUMMONS, TECHNIQUES, VILLAGES
+from .content import BOSSES, CARDS, CRAFT_RECIPES, ITEMS, PROFESSIONS, SUMMONS, TECHNIQUES, VILLAGES
 from .models import NinjaBattle
 from .service import (
     GameError,
@@ -37,6 +37,9 @@ from .service import (
     create_clan,
     create_profile,
     draw_card,
+    draw_card_result,
+    get_owned_card,
+    owned_cards,
     exam,
     explore,
     equip_item,
@@ -109,6 +112,7 @@ from .v3 import (
     world_pulse_text,
 )
 from .media import build_battle_animation, get_screen_media
+from .card_media import card_detail_text, render_character_card
 
 from .v4 import (
     activity_digest_text,
@@ -322,25 +326,25 @@ def _screen_for_menu(section: str) -> str:
     mapping = {
         "home": "home",
         "profile": "profile",
-        "daily": "profile",
+        "daily": "daily",
         "mission": "mission",
-        "story": "mission",
+        "story": "story",
         "battle": "ready",
-        "arena": "battle",
-        "techniques": "growth",
+        "arena": "arena",
+        "techniques": "techniques",
         "cards": "cards",
         "inventory": "inventory",
-        "world": "world",
+        "world": "world_hub",
         "clan": "clan",
         "raid": "raid",
         "social": "social",
-        "mmo": "social",
-        "path": "growth",
-        "events": "world",
-        "territory": "world",
-        "recommend": "growth",
-        "government": "world",
-        "newspaper": "world",
+        "mmo": "mmo",
+        "path": "path",
+        "events": "events",
+        "territory": "territory",
+        "recommend": "recommend",
+        "government": "government",
+        "newspaper": "newspaper",
         "mmo3": "world",
         "mmo4": "world",
     }
@@ -349,12 +353,12 @@ def _screen_for_menu(section: str) -> str:
 
 def _screen_for_hub(hub: str) -> str:
     mapping = {
-        "shinobi": "profile",
-        "activities": "mission",
-        "world": "world",
-        "social": "clan",
-        "economy": "market",
-        "growth": "growth",
+        "shinobi": "shinobi",
+        "activities": "activities",
+        "world": "world_hub",
+        "social": "social_hub",
+        "economy": "economy_hub",
+        "growth": "growth_hub",
     }
     return mapping.get(hub, "home")
 
@@ -363,26 +367,40 @@ def _screen_for_v4(domain: str, action: str) -> str:
     if domain == "profile":
         return "ready" if action == "ready" else "profile"
     if domain == "daily":
-        return "profile"
-    if domain in {"mission"}:
-        return "mission"
-    if domain in {"arena"}:
-        return "battle"
-    if domain in {"raid"}:
-        return "raid"
-    if domain in {"cards"}:
-        return "cards"
-    if domain in {"inventory"}:
+        return "daily"
+    if domain == "mission":
+        return "mission_prepare" if action in {"prepare", "stealth", "assault", "negotiate"} else "mission"
+    if domain == "arena":
+        return "arena_match" if action == "match" else "arena"
+    if domain == "raid":
+        return "raid_attack" if action == "attack" else "raid"
+    if domain == "cards":
+        return {"list": "cards_collection", "team": "cards_team", "arena": "cards_arena"}.get(action, "cards")
+    if domain == "inventory":
         return "inventory"
-    if domain in {"tech"}:
-        return "growth"
-    if domain in {"world", "event", "terr", "bijuu", "gov", "news", "mmo"}:
+    if domain == "tech":
+        return "techniques"
+    if domain == "event":
+        return "events"
+    if domain == "terr":
+        return "territory"
+    if domain == "gov":
+        return "government"
+    if domain == "news":
+        return "newspaper"
+    if domain in {"world", "bijuu", "mmo"}:
         return "world"
-    if domain in {"clan", "social"}:
+    if domain == "clan":
         return "clan"
-    if domain in {"economy", "craft"}:
-        return "market"
-    if domain in {"growth", "path"}:
+    if domain == "social":
+        return "social"
+    if domain == "economy":
+        return "craft" if action == "craft" else "market" if action == "market" else "economy"
+    if domain == "craft":
+        return "craft"
+    if domain == "path":
+        return "path"
+    if domain == "growth":
         return "growth"
     return "home"
 
@@ -393,6 +411,44 @@ async def _send_media_message(target: Message, user_id: int, text: str, markup: 
         await target.answer_animation(FSInputFile(str(media_path)), caption=_safe(text), reply_markup=markup)
     else:
         await target.answer_photo(FSInputFile(str(media_path)), caption=_safe(text), reply_markup=markup)
+
+
+def _rarity_icon(rarity: str) -> str:
+    return {"B": "🔵", "A": "🟢", "S": "🟣", "SS": "🟠", "SSS": "🔴", "Mythic": "🟡"}.get(rarity, "⚪")
+
+
+def _card_collection_keyboard(rows: list[Any]) -> InlineKeyboardMarkup:
+    buttons: list[list[InlineKeyboardButton]] = []
+    line: list[InlineKeyboardButton] = []
+    for row in rows[:30]:
+        card = CARDS.get(row.card_key)
+        if not card:
+            continue
+        title = f"{_rarity_icon(card.rarity)} {card.name} · Lv{row.level}"
+        line.append(InlineKeyboardButton(text=title[:60], callback_data=f"ng:card:view:{card.key}"))
+        if len(line) == 2:
+            buttons.append(line)
+            line = []
+    if line:
+        buttons.append(line)
+    buttons.extend([
+        [InlineKeyboardButton(text="✨ Призвать карточку", callback_data="ng:card:draw")],
+        [InlineKeyboardButton(text="⬅️ Карточный центр", callback_data="ng:menu:cards")],
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=buttons)
+
+
+async def _send_character_card(target: Message, user_id: int, card_key: str, markup: InlineKeyboardMarkup | None = None) -> None:
+    async with SessionFactory() as session:
+        row = await get_owned_card(session, user_id, card_key)
+        if row is None:
+            raise GameError("Этой карточки ещё нет в вашей коллекции.")
+        card = CARDS.get(card_key)
+        if card is None:
+            raise GameError("Карточка не найдена.")
+        path = render_character_card(card_key, row)
+        text = card_detail_text(card, row)
+    await target.answer_photo(FSInputFile(str(path)), caption=_safe(text), reply_markup=markup)
 
 
 async def _send_battle_message(
@@ -543,7 +599,7 @@ async def _profile_op(session: Any, user_id: int) -> str:
 
 @router.message(Command("daily"))
 async def daily_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: claim_daily(s, message.from_user.id), markup=_daily_menu(), screen="profile")
+    await _answer_game(message, lambda s: claim_daily(s, message.from_user.id), markup=_daily_menu(), screen="daily")
 
 
 @router.message(Command("mission"))
@@ -576,7 +632,7 @@ async def train_callback(callback: CallbackQuery) -> None:
 
 @router.message(Command("techniques", "jutsu"))
 async def techniques_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: techniques_text(s, message.from_user.id), markup=_techniques_menu(), screen="growth")
+    await _answer_game(message, lambda s: techniques_text(s, message.from_user.id), markup=_techniques_menu(), screen="techniques")
 
 
 @router.message(Command("learn"))
@@ -712,12 +768,40 @@ async def battle_status_handler(message: Message) -> None:
 
 @router.message(Command("cards"))
 async def cards_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: cards_text(s, message.from_user.id), markup=_cards_menu(), screen="cards")
+    if not message.from_user:
+        return
+    try:
+        async with SessionFactory() as session:
+            text = await cards_text(session, message.from_user.id)
+            rows = await owned_cards(session, message.from_user.id)
+        await _send_media_message(message, message.from_user.id, text, _card_collection_keyboard(rows), "cards_collection")
+    except GameError as exc:
+        await message.answer(f"⚠️ {_safe(str(exc))}")
 
 
 @router.message(Command("summon_card", "gacha"))
 async def draw_card_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: draw_card(s, message.from_user.id), markup=_cards_menu(), screen="cards")
+    if not message.from_user:
+        return
+    try:
+        async with SessionFactory() as session:
+            text, card_key = await draw_card_result(session, message.from_user.id)
+            await session.commit()
+            row = await get_owned_card(session, message.from_user.id, card_key)
+            card = CARDS[card_key]
+            detail = card_detail_text(card, row) if row else text
+            path = render_character_card(card_key, row) if row else None
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            [InlineKeyboardButton(text="🎴 Открыть карточку", callback_data=f"ng:card:view:{card_key}")],
+            [InlineKeyboardButton(text="✨ Ещё призыв", callback_data="ng:card:draw")],
+            [InlineKeyboardButton(text="📚 Коллекция", callback_data="ng4:cards:list")],
+        ])
+        if path:
+            await message.answer_photo(FSInputFile(str(path)), caption=_safe(text + "\n\n" + detail), reply_markup=markup)
+        else:
+            await _send_media_message(message, message.from_user.id, text, markup, "cards_summon")
+    except GameError as exc:
+        await message.answer(f"⚠️ {_safe(str(exc))}")
 
 
 @router.message(Command("inventory", "ninventory"))
@@ -784,7 +868,7 @@ async def story_handler(message: Message, command: CommandObject) -> None:
         except GameError as exc:
             await message.answer(f"⚠️ {_safe(str(exc))}")
         return
-    await _answer_game(message, lambda s: story_text(s, message.from_user.id), markup=_story_menu(), screen="mission")
+    await _answer_game(message, lambda s: story_text(s, message.from_user.id), markup=_story_menu(), screen="story")
 
 
 @router.message(Command("explore"))
@@ -870,7 +954,7 @@ async def home_handler(message: Message) -> None:
 
 @router.message(Command("nukenin"))
 async def nukenin_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: toggle_nukenin(s, message.from_user.id), markup=_path_menu(), screen="growth")
+    await _answer_game(message, lambda s: toggle_nukenin(s, message.from_user.id), markup=_path_menu(), screen="path")
 
 
 @router.message(Command("bingo"))
@@ -895,7 +979,7 @@ async def clan_handler(message: Message, command: CommandObject) -> None:
 
 @router.message(Command("arena"))
 async def arena_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: arena_match(s, message.from_user.id), markup=_arena_menu(), screen="battle")
+    await _answer_game(message, lambda s: arena_match(s, message.from_user.id), markup=_arena_menu(), screen="arena_match")
 
 
 @router.message(Command("route", "маршрут"))
@@ -926,7 +1010,7 @@ async def world_handler(message: Message) -> None:
 
 @router.message(Command("raid"))
 async def raid_handler(message: Message) -> None:
-    await _answer_game(message, lambda s: raid_attack(s, message.from_user.id), markup=_raid_menu(), screen="raid")
+    await _answer_game(message, lambda s: raid_attack(s, message.from_user.id), markup=_raid_menu(), screen="raid_attack")
 
 
 @router.message(Command("market"))
@@ -1110,8 +1194,10 @@ async def v4_action_callback(callback: CallbackQuery) -> None:
 
         # Cards
         elif domain == "cards" and action == "list":
-            text = await _with_session(uid, lambda s: cards_text(s, uid))
-            markup = _cards_menu()
+            async with SessionFactory() as session:
+                text = await cards_text(session, uid)
+                rows = await owned_cards(session, uid)
+            markup = _card_collection_keyboard(rows)
         elif domain == "cards" and action == "team":
             text = await _with_session(uid, lambda s: card_team_text(s, uid))
             markup = _cards_menu()
@@ -1285,16 +1371,72 @@ async def story_callback(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "ng:card:draw")
 async def card_draw_callback(callback: CallbackQuery) -> None:
-    if not await _callback_allowed(callback) or not callback.from_user:
+    if not await _callback_allowed(callback) or not callback.from_user or not callback.message:
         return
     try:
-        text = await _with_session(callback.from_user.id, lambda s: draw_card(s, callback.from_user.id))
+        async with SessionFactory() as session:
+            text, card_key = await draw_card_result(session, callback.from_user.id)
+            await session.commit()
+            row = await get_owned_card(session, callback.from_user.id, card_key)
+            card = CARDS[card_key]
+            path = render_character_card(card_key, row) if row else None
+            detail = card_detail_text(card, row) if row else ""
         markup = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🎴 Ещё призыв", callback_data="ng:card:draw")],
-            [InlineKeyboardButton(text="⬅️ Карточки", callback_data="ng:menu:cards")],
+            [InlineKeyboardButton(text="🎴 Подробнее", callback_data=f"ng:card:view:{card_key}")],
+            [InlineKeyboardButton(text="✨ Ещё призыв", callback_data="ng:card:draw")],
+            [InlineKeyboardButton(text="📚 Коллекция", callback_data="ng4:cards:list")],
             [InlineKeyboardButton(text="🏠 Центр", callback_data="ng:menu:home")],
         ])
-        await _edit_or_answer(callback, text, markup, screen="cards", user_id=callback.from_user.id)
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        if path:
+            await callback.message.answer_photo(FSInputFile(str(path)), caption=_safe(text + "\n\n" + detail), reply_markup=markup)
+        else:
+            await _send_media_message(callback.message, callback.from_user.id, text, markup, "cards_summon")
+        await callback.answer()
+    except GameError as exc:
+        await callback.answer(str(exc), show_alert=True)
+
+
+@router.callback_query(F.data.startswith("ng:card:view:"))
+async def card_view_callback(callback: CallbackQuery) -> None:
+    if not await _callback_allowed(callback) or not callback.from_user or not callback.message:
+        return
+    card_key = (callback.data or "").split(":", 3)[-1]
+    try:
+        async with SessionFactory() as session:
+            row = await get_owned_card(session, callback.from_user.id, card_key)
+            if row is None:
+                raise GameError("Этой карточки ещё нет в вашей коллекции.")
+            rows = await owned_cards(session, callback.from_user.id)
+            card = CARDS.get(card_key)
+            if card is None:
+                raise GameError("Карточка не найдена.")
+            path = render_character_card(card_key, row)
+            text = card_detail_text(card, row)
+        keys = [r.card_key for r in rows if r.card_key in CARDS]
+        index = keys.index(card_key) if card_key in keys else 0
+        nav: list[InlineKeyboardButton] = []
+        if keys:
+            prev_key = keys[(index - 1) % len(keys)]
+            next_key = keys[(index + 1) % len(keys)]
+            nav = [
+                InlineKeyboardButton(text="⬅️", callback_data=f"ng:card:view:{prev_key}"),
+                InlineKeyboardButton(text=f"{index + 1}/{len(keys)}", callback_data="ng4:cards:list"),
+                InlineKeyboardButton(text="➡️", callback_data=f"ng:card:view:{next_key}"),
+            ]
+        markup = InlineKeyboardMarkup(inline_keyboard=[
+            nav,
+            [InlineKeyboardButton(text="📚 В коллекцию", callback_data="ng4:cards:list")],
+            [InlineKeyboardButton(text="✨ Призвать", callback_data="ng:card:draw")],
+        ])
+        try:
+            await callback.message.delete()
+        except Exception:
+            pass
+        await callback.message.answer_photo(FSInputFile(str(path)), caption=_safe(text), reply_markup=markup)
         await callback.answer()
     except GameError as exc:
         await callback.answer(str(exc), show_alert=True)

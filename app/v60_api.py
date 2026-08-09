@@ -17,7 +17,7 @@ router = APIRouter(prefix="/api/v6", tags=["AniGuard 6.0"])
 @router.get("/features")
 async def features() -> dict:
     return {
-        "версия": "6.0.1",
+        "версия": "6.2.0",
         "всего": len(FEATURES_V60),
         "разделы": feature_summary(),
         "возможности": [

@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urljoin, urlsplit
 
 
-URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>]+|\b[a-z0-9а-яё.-]+\.(?:com|net|org|io|ru|by|рф|xyz|top|click|zip|mov|work|support|site|online|shop)(?:/[^\s<>]*)?")
+URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>]+|\b[a-z0-9а-яё.-]+\.(?:com|net|org|io|me|ru|by|рф|xyz|top|click|zip|mov|work|support|site|online|shop)(?:/[^\s<>]*)?")
 SHORTENERS = {"bit.ly", "tinyurl.com", "t.co", "goo.gl", "cutt.ly", "clck.ru", "is.gd", "rb.gy"}
 SUSPICIOUS_TLDS = {"zip", "mov", "top", "click", "work", "support", "xyz", "site", "online"}
 BRAND_TOKENS = {"telegram", "ton", "binance", "google", "apple", "discord", "steam", "paypal", "vk"}
@@ -165,7 +165,7 @@ class URLSafetyService:
 
         chain = [value]
         timeout = aiohttp.ClientTimeout(total=3.0, connect=1.5, sock_read=1.5)
-        headers = {"User-Agent": "AniGuard-LinkSafety/6.0.1"}
+        headers = {"User-Agent": "AniGuard-LinkSafety/6.2.0"}
         connector = aiohttp.TCPConnector(
             resolver=PublicOnlyResolver(),
             use_dns_cache=False,

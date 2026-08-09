@@ -11,6 +11,7 @@ from app.db import SessionFactory
 from .models import NinjaProfile
 from .service import get_profile
 from .v6.localization import element as ru_element, rank as ru_rank, village as ru_village
+from .font_runtime import ui_font
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 ASSET_DIR = BASE_DIR / "assets" / "naruto_ui"
@@ -34,47 +35,57 @@ FONT_BOLD_CANDIDATES = (
 OUTPUT_SIZE = (1280, 720)
 
 SCREEN_ASSETS: dict[str, str] = {
-    "home": "profile.png",
-    "shinobi": "screens/hub_shinobi.png",
-    "profile": "profile.png",
+    "home": "v61/profile.png",
+    "shinobi": "v61/dojo.png",
+    "profile": "v61/profile.png",
     "daily": "screens/daily.png",
-    "mission": "screens/mission_center.png",
-    "mission_prepare": "screens/mission_prepare.png",
-    "story": "screens/story.png",
-    "battle": "battle.png",
-    "arena": "screens/arena.png",
+    "mission": "v61/mission.png",
+    "mission_prepare": "v61/mission_board.png",
+    "story": "v61/archive.png",
+    "battle": "v61/battle.png",
+    "arena": "v61/tournament.png",
     "arena_match": "screens/arena_match.png",
-    "techniques": "screens/techniques.png",
-    "cards": "cards.png",
-    "cards_collection": "screens/cards_collection.png",
-    "cards_summon": "screens/cards_summon.png",
+    "techniques": "v61/techniques.png",
+    "cards": "v61/cards.png",
+    "cards_collection": "v61/cards.png",
+    "cards_summon": "v61/cards.png",
     "cards_team": "screens/cards_team.png",
     "cards_arena": "screens/cards_arena.png",
-    "inventory": "screens/inventory.png",
-    "world": "screens/hub_world.png",
-    "territory": "screens/territory.png",
-    "government": "screens/government.png",
+    "inventory": "v61/inventory.png",
+    "world": "v61/world.png",
+    "territory": "v61/travel.png",
+    "government": "v61/world.png",
     "newspaper": "screens/newspaper.png",
     "mmo3": "world_map.png",
     "mmo4": "world_map.png",
-    "events": "screens/events.png",
-    "clan": "screens/clan.png",
-    "social": "screens/social.png",
+    "events": "v61/relations.png",
+    "clan": "v61/clan.png",
+    "social": "v61/ramen.png",
     "mmo": "clan_room.png",
     "path": "screens/path.png",
-    "raid": "screens/raid.png",
-    "raid_attack": "screens/raid_attack.png",
-    "economy": "screens/hub_economy.png",
-    "market": "screens/market.png",
-    "craft": "screens/craft.png",
-    "growth": "screens/hub_growth.png",
+    "raid": "v61/raid.png",
+    "raid_attack": "v61/raid.png",
+    "economy": "v61/treasury.png",
+    "market": "v61/market.png",
+    "craft": "v61/forge.png",
+    "growth": "v61/dojo.png",
     "recommend": "screens/recommend.png",
-    "activities": "screens/hub_activities.png",
-    "world_hub": "screens/hub_world.png",
-    "social_hub": "screens/hub_social.png",
-    "economy_hub": "screens/hub_economy.png",
-    "growth_hub": "screens/hub_growth.png",
-    "ready": "profile.png",
+    "activities": "v61/mission_board.png",
+    "world_hub": "v61/world.png",
+    "social_hub": "v61/ramen.png",
+    "economy_hub": "v61/treasury.png",
+    "growth_hub": "v61/dojo.png",
+    "ready": "v61/profile.png",
+    "hospital": "v61/hospital.png",
+    "dojo": "v61/dojo.png",
+    "ramen": "v61/ramen.png",
+    "mission_board": "v61/mission_board.png",
+    "travel": "v61/travel.png",
+    "archive": "v61/archive.png",
+    "forge": "v61/forge.png",
+    "tournament": "v61/tournament.png",
+    "relations": "v61/relations.png",
+    "treasury": "v61/treasury.png",
 }
 SCREEN_TITLES = {
     "home": "Командный центр",
@@ -124,15 +135,7 @@ def _clean_text(value: Any) -> str:
 
 
 def _font(size: int, *, bold: bool = False):
-    candidates = FONT_BOLD_CANDIDATES if bold else FONT_REGULAR_CANDIDATES
-    for path in candidates:
-        if not path.exists():
-            continue
-        try:
-            return ImageFont.truetype(str(path), size)
-        except Exception:
-            continue
-    return ImageFont.load_default()
+    return ui_font(size, bold=bold)
 
 
 def _resolve_asset(screen: str) -> Path:

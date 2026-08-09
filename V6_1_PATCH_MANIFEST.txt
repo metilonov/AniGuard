@@ -1,0 +1,40 @@
+AniGuard 6.1 Visual World Update
+
+Изменено/добавлено: 35
+Удалено: 0
+
+- ANIGUARD_V6_1_VISUAL_WORLD.md
+- Dockerfile
+- README.md
+- app/bot.py
+- app/main.py
+- app/naruto_game/card_media.py
+- app/naruto_game/font_runtime.py
+- app/naruto_game/media.py
+- app/naruto_game/v6/router.py
+- app/static/admin.html
+- app/static/shinobi_world_v60.html
+- app/v55_api.py
+- app/v60_api.py
+- assets/naruto_ui/v61/archive.png
+- assets/naruto_ui/v61/battle.png
+- assets/naruto_ui/v61/cards.png
+- assets/naruto_ui/v61/clan.png
+- assets/naruto_ui/v61/dojo.png
+- assets/naruto_ui/v61/forge.png
+- assets/naruto_ui/v61/hospital.png
+- assets/naruto_ui/v61/inventory.png
+- assets/naruto_ui/v61/market.png
+- assets/naruto_ui/v61/mission.png
+- assets/naruto_ui/v61/mission_board.png
+- assets/naruto_ui/v61/profile.png
+- assets/naruto_ui/v61/raid.png
+- assets/naruto_ui/v61/ramen.png
+- assets/naruto_ui/v61/relations.png
+- assets/naruto_ui/v61/techniques.png
+- assets/naruto_ui/v61/tournament.png
+- assets/naruto_ui/v61/travel.png
+- assets/naruto_ui/v61/treasury.png
+- assets/naruto_ui/v61/world.png
+- requirements.txt
+- tests/test_v61_visual_world.py

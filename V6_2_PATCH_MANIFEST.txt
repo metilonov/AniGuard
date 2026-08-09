@@ -1,0 +1,24 @@
+AniGuard 6.2 Guest & Growth Update
+Base: AniGuard 6.1 Visual World Update
+
+Added/new files: 5
++ ANIGUARD_V6_2_GUEST_GROWTH.md
++ alembic/versions/v62_001_guest_growth_trials.py
++ app/growth.py
++ tests/test_v62_guest_growth.py
++ V6_2_PATCH_MANIFEST.txt
+
+Changed files: 10
+~ README.md
+~ VERSION
+~ app/bot.py
+~ app/db.py
+~ app/integrations/moderation_intelligence.py
+~ app/main.py
+~ app/models.py
+~ app/moderation_v2/url_safety.py
+~ app/v55_api.py
+~ app/v60_api.py
+
+Deleted files: 0
+(none)

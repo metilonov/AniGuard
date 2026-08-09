@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps
 
 from .content import CARDS, CardDef
 from .v6.localization import rarity as ru_rarity, tag as ru_tag
+from .font_runtime import ui_font
 
 BASE_DIR = Path(__file__).resolve().parents[2]
 UI_DIR = BASE_DIR / "assets" / "naruto_ui"
@@ -40,22 +41,22 @@ RARITY_STYLE: dict[str, tuple[tuple[int, int, int], str]] = {
 
 # Different in-project illustrations are used as the visual source for different characters.
 CARD_ART_SOURCE: dict[str, str] = {
-    "iruka": "profile.png",
-    "kiba": "profile.png",
-    "shikamaru": "mission.png",
-    "sakura": "growth.png",
-    "naruto_genin": "profile.png",
-    "zabuza": "battle.png",
-    "kakashi": "mission.png",
-    "deidara": "battle.png",
-    "sasori": "raid.png",
-    "itachi": "battle.png",
-    "pain": "raid.png",
-    "naruto_sage": "growth.png",
-    "obito": "battle.png",
-    "madara": "raid.png",
-    "hashirama": "world_map.png",
-    "kaguya": "world_map.png",
+    "iruka": "v61/profile.png",
+    "kiba": "v61/profile.png",
+    "shikamaru": "v61/mission.png",
+    "sakura": "v61/dojo.png",
+    "naruto_genin": "v61/profile.png",
+    "zabuza": "v61/battle.png",
+    "kakashi": "v61/mission.png",
+    "deidara": "v61/battle.png",
+    "sasori": "v61/raid.png",
+    "itachi": "v61/battle.png",
+    "pain": "v61/raid.png",
+    "naruto_sage": "v61/dojo.png",
+    "obito": "v61/battle.png",
+    "madara": "v61/raid.png",
+    "hashirama": "v61/world.png",
+    "kaguya": "v61/world.png",
 }
 
 def _card_initials(name: str) -> str:
@@ -67,17 +68,7 @@ def _card_initials(name: str) -> str:
 
 
 def _font(size: int, *, bold: bool = False):
-    candidates = FONT_BOLD_CANDIDATES if bold else FONT_REGULAR_CANDIDATES
-    for path in candidates:
-        if not path.exists():
-            continue
-        try:
-            return ImageFont.truetype(str(path), size)
-        except Exception:
-            continue
-    # Pillow's default font is a last-resort fallback only. On normal Linux hosts
-    # one of the Cyrillic-capable system fonts above is available.
-    return ImageFont.load_default()
+    return ui_font(size, bold=bold)
 
 
 def _fit(path: Path, size: tuple[int, int]) -> Image.Image:

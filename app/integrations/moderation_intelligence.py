@@ -17,7 +17,7 @@ from app.config import get_settings
 logger = logging.getLogger(__name__)
 settings = get_settings()
 
-_URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>]+|\b[a-z0-9.-]+\.(?:com|net|org|io|ru|by|рф|xyz|top|click|zip|mov|work|support)(?:/[^\s<>]*)?")
+_URL_RE = re.compile(r"(?i)\b(?:https?://|www\.)[^\s<>]+|\b[a-z0-9.-]+\.(?:com|net|org|io|me|ru|by|рф|xyz|top|click|zip|mov|work|support)(?:/[^\s<>]*)?")
 _SPAM_SEEDS = [
     "быстрый заработок без вложений",
     "гарантированный доход переходи по ссылке",

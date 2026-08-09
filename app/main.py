@@ -63,7 +63,7 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="AniGuard", version="6.0.1", lifespan=lifespan)
+app = FastAPI(title="AniGuard", version="6.2.0", lifespan=lifespan)
 app.add_middleware(SecurityHTTPMiddleware, max_body_bytes=settings.max_request_body_bytes)
 app.include_router(premium_account_router)
 app.include_router(api_router)

@@ -202,6 +202,27 @@ class EntityAccessGrant(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
 
+class PremiumTrialGrant(Base):
+    """Persistent one-time trial ledger.
+
+    A separate row from the active Premium grant makes the trial idempotent:
+    leaving/rejoining a chat or repeating /start cannot mint another trial.
+    """
+
+    __tablename__ = "premium_trial_grants"
+    __table_args__ = (
+        UniqueConstraint("entity_type", "entity_id", "trial_kind", name="uq_premium_trial_entity_kind"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    entity_type: Mapped[str] = mapped_column(String(16), index=True)
+    entity_id: Mapped[int] = mapped_column(BigInteger, index=True)
+    trial_kind: Mapped[str] = mapped_column(String(48), index=True)
+    duration_days: Mapped[int] = mapped_column(Integer)
+    premium_until: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow, index=True)
+
+
 class BlockedEntity(Base):
     __tablename__ = "blocked_entities"
     __table_args__ = (UniqueConstraint("entity_type", "entity_id", name="uq_blocked_entity"),)

@@ -109,7 +109,31 @@ def _missing_columns(sync_connection, table_name: str, expected: dict[str, str])
 async def init_db() -> None:
     """Create tables and apply small additive runtime migrations."""
     async with engine.begin() as connection:
+        # On the first 6.2 boot, remember that entities already present in an
+        # older AniGuard database are not "first-time" registrations.  This
+        # prevents an old group from receiving a fresh trial simply by
+        # removing/re-adding the bot after the upgrade.
+        trial_table_existed = await connection.run_sync(
+            lambda sync_connection: "premium_trial_grants" in inspect(sync_connection).get_table_names()
+        )
         await connection.run_sync(Base.metadata.create_all)
+        if not trial_table_existed:
+            await connection.execute(text(
+                """
+                INSERT INTO premium_trial_grants
+                    (entity_type, entity_id, trial_kind, duration_days, premium_until, created_at)
+                SELECT 'chat', id, 'chat_first_install', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                FROM chats
+                """
+            ))
+            await connection.execute(text(
+                """
+                INSERT INTO premium_trial_grants
+                    (entity_type, entity_id, trial_kind, duration_days, premium_until, created_at)
+                SELECT 'user', id, 'user_first_start', 0, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                FROM users
+                """
+            ))
         captcha_missing = await connection.run_sync(
             lambda sync_connection: _missing_columns(sync_connection, "captcha_challenges", _CAPTCHA_COLUMNS)
         )

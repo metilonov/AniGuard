@@ -27,6 +27,8 @@ from aiogram.types import (
     ChatPermissions,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
+    InlineQueryResultArticle,
+    InputTextMessageContent,
     FSInputFile,
     LabeledPrice,
     MenuButtonWebApp,
@@ -54,6 +56,8 @@ from app.plugins import plugin_registry
 from app.moderation_v2.sandbox import run_sandbox
 from app.moderation_v4.engine import moderation_engine_v4
 from app.moderation_v4.anti_raid import adaptive_anti_raid_v4
+from app.moderation_v4.models import ModerationPolicyV40, ModerationProfileV40
+from app.moderation_v4.analytics import moderation_dashboard_v4
 from app.defaults import default_basic_commands
 from app.db import SessionFactory
 from app.models import (
@@ -142,6 +146,7 @@ from app.services import (
     upsert_user,
     utcnow,
 )
+from app.growth import analyze_guest_text, grant_trial_once
 
 
 # ANIGUARD_EMOJI_OUTGOING_V1
@@ -207,7 +212,7 @@ class AccessMiddleware(BaseMiddleware):
         callback_data = str(getattr(event, "data", "") or "")
         is_registration_callback = callback_data.startswith("register_chat:")
 
-        # Пока новая группа не прошла ручную регистрацию, обычные
+        # Пока новая группа не прошла проверку прав и активацию, обычные
         # команды и автомодерация в ней не запускаются.
         if chat_obj and chat_obj.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
             async with SessionFactory() as registration_session:
@@ -350,6 +355,7 @@ _media_hash_buckets: dict[tuple[int, str], deque[tuple[float, int]]] = defaultdi
 _perceptual_hash_buckets: dict[int, deque[tuple[float, int, str]]] = defaultdict(deque)
 _captcha_worker_task: asyncio.Task[Any] | None = None
 _operations_worker_task: asyncio.Task[Any] | None = None
+_onboarding_tasks: dict[int, asyncio.Task[Any]] = {}
 
 
 def split_args(command: CommandObject | None) -> list[str]:
@@ -770,52 +776,104 @@ async def member_role(chat_id: int, user_id: int) -> str:
 
 @router.my_chat_member()
 async def bot_membership_changed(event: ChatMemberUpdated) -> None:
-    """Prepare a Telegram group and wait for explicit AniGuard registration."""
+    """Onboard a group, grant its one-time trial and verify permissions."""
     if event.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
         return
 
     status_value = getattr(event.new_chat_member.status, "value", str(event.new_chat_member.status))
-    should_send_prompt = False
-    async with SessionFactory() as session:
-        stored_chat = await session.get(Chat, event.chat.id)
-        if status_value in {"left", "kicked"}:
+    actor_id = int(event.from_user.id) if event.from_user else 0
+    if status_value in {"left", "kicked"}:
+        async with SessionFactory() as session:
+            stored_chat = await session.get(Chat, event.chat.id)
             if stored_chat is not None:
                 stored_chat.is_active = False
                 stored_settings = dict(stored_chat.settings or {})
                 stored_settings["registration_completed"] = False
+                stored_settings["onboarding_message_id"] = None
                 stored_chat.settings = stored_settings
             await session.commit()
-            return
+        task = _onboarding_tasks.pop(event.chat.id, None)
+        if task:
+            task.cancel()
+        return
 
-        already_registered = bool(
-            stored_chat
-            and stored_chat.is_active
-            and (stored_chat.settings or {}).get("registration_completed", True)
+    first_seen = False
+    onboarding_message_id: int | None = None
+    already_registered = False
+    trial_granted = False
+    async with SessionFactory() as session:
+        stored_chat = await session.get(Chat, event.chat.id)
+        first_seen = stored_chat is None
+        if first_seen:
+            stored_chat = await upsert_chat(session, event.chat)
+
+        # The ledger makes this call safe on every add/re-add event.  This is
+        # more robust than relying on the Chat row itself because a chat can
+        # already exist for unrelated synchronization/recovery reasons.
+        trial = await grant_trial_once(
+            session,
+            entity_type="chat",
+            entity_id=event.chat.id,
+            days=7,
+            trial_kind="chat_first_install",
+            plan="trial_group_7d",
         )
-        if already_registered:
+        trial_granted = trial.granted
+
+        assert stored_chat is not None
+        stored_settings = dict(stored_chat.settings or {})
+        already_registered = bool(
+            stored_chat.is_active and stored_settings.get("registration_completed", True)
+        )
+        onboarding_message_id = int(stored_settings.get("onboarding_message_id") or 0) or None
+
+        # If a previously active bot loses required rights, pause moderation and
+        # send it through the same safe rights-check flow again.
+        missing_now = missing_registration_rights(event.new_chat_member)
+        if already_registered and not missing_now:
             try:
                 await sync_chat_from_telegram(session, bot, event.chat.id)
             except Exception as exc:
                 logger.warning("Could not refresh registered chat %s: %s", event.chat.id, exc)
             await session.commit()
             return
+        if already_registered and missing_now:
+            already_registered = False
+            stored_chat.is_active = False
+            stored_settings["registration_completed"] = False
 
-        pending_chat = await upsert_chat(session, event.chat)
-        pending_chat.is_active = False
-        pending_settings = dict(pending_chat.settings or {})
-        pending_settings.update({
+        stored_chat.is_active = False
+        stored_settings.update({
             "registration_completed": False,
             "registration_requested_at": utcnow().isoformat(),
         })
-        pending_chat.settings = pending_settings
+        stored_chat.settings = stored_settings
         await session.commit()
-        should_send_prompt = True
 
-    if should_send_prompt:
+    if onboarding_message_id is None:
         try:
-            await send_registration_prompt(event.chat.id, event.chat.title or "Новая беседа")
+            prompt = await send_registration_prompt(
+                event.chat.id,
+                event.chat.title or "Новая беседа",
+                trial_granted=trial_granted,
+            )
+            onboarding_message_id = prompt.message_id
+            async with SessionFactory() as session:
+                chat = await session.get(Chat, event.chat.id)
+                if chat is not None:
+                    values = dict(chat.settings or {})
+                    values["onboarding_message_id"] = onboarding_message_id
+                    chat.settings = values
+                await session.commit()
         except Exception as exc:
-            logger.exception("Could not send registration prompt to chat %s: %s", event.chat.id, exc)
+            logger.exception("Could not send onboarding prompt to chat %s: %s", event.chat.id, exc)
+            return
+
+    _schedule_onboarding_check(
+        event.chat.id,
+        onboarding_message_id,
+        actor_id=actor_id,
+    )
 
 
 REQUIRED_BOT_ADMIN_RIGHTS: tuple[tuple[str, str], ...] = (
@@ -827,7 +885,7 @@ REQUIRED_BOT_ADMIN_RIGHTS: tuple[tuple[str, str], ...] = (
 
 def registration_keyboard(chat_id: int) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(inline_keyboard=[[
-        InlineKeyboardButton(text="✅ Зарегистрировать беседу", callback_data=f"register_chat:{chat_id}")
+        InlineKeyboardButton(text="Проверить права", callback_data=f"register_chat:{chat_id}")
     ]])
 
 
@@ -843,105 +901,245 @@ def missing_registration_rights(bot_member: Any) -> list[str]:
     return [title for attribute, title in REQUIRED_BOT_ADMIN_RIGHTS if not bool(getattr(bot_member, attribute, False))]
 
 
-async def send_registration_prompt(chat_id: int, title: str) -> None:
+def _onboarding_text(title: str, *, trial_granted: bool = False, missing: list[str] | None = None) -> str:
     safe_title = html.escape(title or "Новая беседа")
-    await bot.send_message(
+    lines = [
+        "🛡 <b>AniGuard подключён</b>",
+        "",
+        f"Группа: <b>{safe_title}</b>",
+        "",
+        "• Назначьте AniGuard администратором группы.",
+        "• Разрешите удаление сообщений и ограничение участников.",
+        "• Разрешите приглашение пользователей для полного набора функций.",
+        "• Нажмите «Проверить права» или подождите 5 секунд — AniGuard проверит права автоматически.",
+    ]
+    if trial_granted:
+        lines.append("• Для этой группы активирован пробный Премиум на 7 дней.")
+    if missing:
+        lines.extend([
+            "",
+            "❌ <b>Пока не хватает прав:</b>",
+            *[f"• {html.escape(item)}" for item in missing],
+        ])
+    return "\n".join(lines)
+
+
+async def send_registration_prompt(chat_id: int, title: str, *, trial_granted: bool = False) -> Message:
+    return await bot.send_message(
         chat_id=chat_id,
-        text=(
-            "⚠️ <b>Беседа не зарегистрирована</b>\n\n"
-            f"Группа: <b>{safe_title}</b>\n\n"
-            "AniGuard добавлен в эту беседу, но его функции пока отключены.\n\n"
-            "Для запуска защиты владелец или администратор группы должен нажать кнопку регистрации.\n\n"
-            "После нажатия AniGuard проверит свой статус и необходимые права."
-        ),
+        text=_onboarding_text(title, trial_granted=trial_granted),
         reply_markup=registration_keyboard(chat_id),
+    )
+
+
+def _activation_keyboard(chat_id: int, username: str | None) -> InlineKeyboardMarkup:
+    rows = [[InlineKeyboardButton(text="⚡ Настроить автомодерацию", callback_data=f"onboard_quick:{chat_id}")]]
+    if username:
+        rows.append([InlineKeyboardButton(text="⚙️ Открыть AniGuard", url=f"https://t.me/{username}?start=panel")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+async def _activate_group_if_ready(
+    chat_id: int,
+    *,
+    actor_id: int = 0,
+    onboarding_message_id: int | None = None,
+) -> tuple[bool, list[str]]:
+    bot_info = await bot.get_me()
+    bot_member = await bot.get_chat_member(chat_id, bot_info.id)
+    missing = missing_registration_rights(bot_member)
+    if missing:
+        return False, missing
+
+    chat_title = "Группа"
+    async with SessionFactory() as session:
+        system_row = await session.get(SystemSetting, "admin_panel")
+        maintenance = bool(system_row and isinstance(system_row.value, dict) and system_row.value.get("maintenance"))
+        if maintenance:
+            return False, ["AniGuard временно находится на техническом обслуживании"]
+        if await get_block_record(session, "chat", chat_id):
+            return False, ["Эта группа заблокирована в AniGuard"]
+
+        registered_chat = await sync_chat_from_telegram(session, bot, chat_id)
+        registered_chat.is_active = True
+        chat_title = registered_chat.title or "Группа"
+        values = dict(registered_chat.settings or {})
+        values.update({
+            "registration_completed": True,
+            "registered_by": int(actor_id or values.get("registered_by") or 0),
+            "registered_at": utcnow().isoformat(),
+            "onboarding_message_id": None,
+        })
+        registered_chat.settings = values
+        await session.commit()
+
+    if onboarding_message_id:
+        try:
+            await bot.delete_message(chat_id, onboarding_message_id)
+        except Exception:
+            pass
+
+    await bot.send_message(
+        chat_id,
+        "🛡 <b>Защита активирована</b>\n\n"
+        "• права администратора проверены\n"
+        "• AniGuard работает в группе\n"
+        "• автомодерация 4.0 готова к работе\n\n"
+        "Для быстрой настройки можно включить рекомендуемый профиль защиты.",
+        reply_markup=_activation_keyboard(chat_id, bot_info.username),
+    )
+
+    if actor_id:
+        try:
+            await bot.send_message(
+                actor_id,
+                f"🛡 AniGuard работает в группе «{html.escape(chat_title)}».\n"
+                "Права проверены, защита активирована.",
+            )
+        except Exception:
+            # Telegram forbids initiating a private dialog with a user who has
+            # never started the bot; the group notification above remains the
+            # reliable admin-facing confirmation.
+            pass
+    return True, []
+
+
+async def _delayed_onboarding_check(chat_id: int, message_id: int | None, actor_id: int) -> None:
+    try:
+        await asyncio.sleep(5)
+        activated, _missing = await _activate_group_if_ready(
+            chat_id,
+            actor_id=actor_id,
+            onboarding_message_id=message_id,
+        )
+        if activated:
+            return
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        logger.warning("Automatic rights check failed for chat %s: %s", chat_id, exc)
+    finally:
+        task = _onboarding_tasks.get(chat_id)
+        if task is asyncio.current_task():
+            _onboarding_tasks.pop(chat_id, None)
+
+
+def _schedule_onboarding_check(chat_id: int, message_id: int | None, *, actor_id: int) -> None:
+    previous = _onboarding_tasks.pop(chat_id, None)
+    if previous:
+        previous.cancel()
+    _onboarding_tasks[chat_id] = asyncio.create_task(
+        _delayed_onboarding_check(chat_id, message_id, actor_id),
+        name=f"aniguard-onboarding-{chat_id}",
     )
 
 
 @router.callback_query(F.data.startswith("register_chat:"))
 async def register_chat_callback(callback: CallbackQuery) -> None:
     if not callback.data or callback.message is None:
-        await callback.answer("Некорректные данные регистрации.", show_alert=True)
+        await callback.answer("Некорректные данные проверки.", show_alert=True)
         return
     try:
         _, raw_chat_id = callback.data.split(":", 1)
         chat_id = int(raw_chat_id)
     except (TypeError, ValueError):
-        await callback.answer("Некорректный идентификатор беседы.", show_alert=True)
+        await callback.answer("Некорректный идентификатор группы.", show_alert=True)
         return
 
-    message_chat = callback.message.chat
-    if message_chat.id != chat_id or message_chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
-        await callback.answer("Эта кнопка относится к другой беседе.", show_alert=True)
+    if callback.message.chat.id != chat_id or callback.message.chat.type not in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        await callback.answer("Эта кнопка относится к другой группе.", show_alert=True)
         return
 
     try:
         actor_member = await bot.get_chat_member(chat_id, callback.from_user.id)
         actor_status = getattr(actor_member.status, "value", str(actor_member.status))
         if actor_status not in {"creator", "administrator"}:
-            await callback.answer("Регистрацию может выполнить только владелец или администратор.", show_alert=True)
+            await callback.answer("Проверку может выполнить только владелец или администратор.", show_alert=True)
             return
 
-        async with SessionFactory() as session:
-            system_row = await session.get(SystemSetting, "admin_panel")
-            maintenance = bool(system_row and isinstance(system_row.value, dict) and system_row.value.get("maintenance"))
-            if maintenance:
-                await callback.answer("AniGuard временно находится на техническом обслуживании.", show_alert=True)
-                return
-            if await get_block_record(session, "user", callback.from_user.id):
-                await callback.answer("Ваш доступ к AniGuard заблокирован.", show_alert=True)
-                return
-            if await get_block_record(session, "chat", chat_id):
-                await callback.answer("Эта беседа заблокирована в AniGuard.", show_alert=True)
-                return
-
-        bot_info = await bot.get_me()
-        bot_member = await bot.get_chat_member(chat_id, bot_info.id)
-        missing_rights = missing_registration_rights(bot_member)
-        if missing_rights:
-            rights_text = "\n".join(f"• {html.escape(right)}" for right in missing_rights)
-            await callback.message.edit_text(
-                "❌ <b>Регистрация не завершена</b>\n\n"
-                "AniGuard не получил все права, необходимые для модерации.\n\n"
-                "<b>Отсутствующие права:</b>\n" + rights_text + "\n\n"
-                "Откройте настройки группы → Администраторы → AniGuard, выдайте указанные права и нажмите кнопку ещё раз.",
-                reply_markup=registration_keyboard(chat_id),
-            )
-            await callback.answer("Не хватает прав администратора.", show_alert=True)
-            return
-
-        async with SessionFactory() as session:
-            registered_chat = await sync_chat_from_telegram(session, bot, chat_id)
-            registered_chat.is_active = True
-            registered_settings = dict(registered_chat.settings or {})
-            registered_settings.update({
-                "registration_completed": True,
-                "registered_by": callback.from_user.id,
-                "registered_at": utcnow().isoformat(),
-            })
-            registered_chat.settings = registered_settings
-            await session.commit()
-
-        success_keyboard = None
-        if bot_info.username:
-            success_keyboard = InlineKeyboardMarkup(inline_keyboard=[[
-                InlineKeyboardButton(text="🚀 Открыть AniGuard", url=f"https://t.me/{bot_info.username}?start=panel")
-            ]])
-        await callback.message.edit_text(
-            "✅ <b>Беседа зарегистрирована</b>\n\n"
-            "AniGuard получил необходимые права администратора.\n\n"
-            "🛡 Защита и модерация запущены.\n"
-            "⚙️ Настройки доступны в мини-приложение.\n"
-            "📋 Для открытия панели используйте команду /panel.",
-            reply_markup=success_keyboard,
+        activated, missing = await _activate_group_if_ready(
+            chat_id,
+            actor_id=callback.from_user.id,
+            onboarding_message_id=callback.message.message_id,
         )
-        await callback.answer("Беседа зарегистрирована. AniGuard начал работу.")
+        if not activated:
+            try:
+                chat_info = await bot.get_chat(chat_id)
+                await callback.message.edit_text(
+                    _onboarding_text(chat_info.title or "Группа", missing=missing),
+                    reply_markup=registration_keyboard(chat_id),
+                )
+            except Exception:
+                pass
+            await callback.answer("Не хватает необходимых прав.", show_alert=True)
+            return
+
+        await callback.answer("Права проверены. AniGuard работает в группе.")
     except Exception as exc:
         logger.exception("Could not register chat %s: %s", chat_id, exc)
         try:
-            await callback.answer(f"Не удалось зарегистрировать беседу: {safe_user_error(exc)}", show_alert=True)
+            await callback.answer(f"Не удалось проверить права: {safe_user_error(exc)}", show_alert=True)
         except Exception:
             pass
+
+
+@router.callback_query(F.data.startswith("onboard_quick:"))
+async def onboarding_quick_protection(callback: CallbackQuery) -> None:
+    if not callback.data or callback.message is None:
+        await callback.answer("Некорректная команда.", show_alert=True)
+        return
+    try:
+        chat_id = int(callback.data.split(":", 1)[1])
+    except (TypeError, ValueError):
+        await callback.answer("Некорректная группа.", show_alert=True)
+        return
+    if callback.message.chat.id != chat_id:
+        await callback.answer("Эта кнопка относится к другой группе.", show_alert=True)
+        return
+    try:
+        member = await bot.get_chat_member(chat_id, callback.from_user.id)
+        status = getattr(member.status, "value", str(member.status))
+        if status not in {"creator", "administrator"}:
+            await callback.answer("Настройка доступна только администраторам.", show_alert=True)
+            return
+        recommended = {
+            "moderation_v4_enabled": True,
+            "moderation_protection_level": "усиленный",
+            "moderation_adaptive_enabled": True,
+            "anti_flood_enabled": True,
+            "duplicate_filter_enabled": True,
+            "word_filter_enabled": True,
+            "link_filter_enabled": True,
+            "invite_link_filter_enabled": True,
+            "dangerous_file_filter_enabled": True,
+            "mass_mentions_enabled": True,
+            "anti_raid_enabled": True,
+            "anti_raid_v2_enabled": True,
+            "anti_raid_v4_enabled": True,
+            "smart_spam_enabled": True,
+            "hidden_link_filter_enabled": True,
+            "phishing_filter_enabled": True,
+            "financial_spam_filter_enabled": True,
+            "fake_giveaway_filter_enabled": True,
+            "adaptive_protection_enabled": True,
+            "raid_lockdown_enabled": True,
+        }
+        async with SessionFactory() as session:
+            await update_chat_settings(session, chat_id, recommended)
+            await session.commit()
+        await callback.answer("Рекомендуемая автомодерация включена.", show_alert=True)
+        try:
+            await callback.message.edit_text(
+                "🛡 <b>Защита активирована</b>\n\n"
+                "⚡ Рекомендуемый профиль автомодерации включён.\n"
+                "AniGuard отслеживает спам, флуд, опасные ссылки, рейды и подозрительные сообщения.",
+                reply_markup=_activation_keyboard(chat_id, (await bot.get_me()).username),
+            )
+        except Exception:
+            pass
+    except Exception as exc:
+        logger.exception("Could not enable onboarding profile for %s: %s", chat_id, exc)
+        await callback.answer("Не удалось применить настройки.", show_alert=True)
 
 
 async def synchronize_registered_chats() -> None:
@@ -961,6 +1159,24 @@ async def synchronize_registered_chats() -> None:
         await session.commit()
 
 
+def start_keyboard(username: str | None) -> InlineKeyboardMarkup:
+    add_url = f"https://t.me/{username}?startgroup=setup" if username else "https://t.me/"
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🛡 Добавить AniGuard в группу", url=add_url)],
+            [InlineKeyboardButton(text="⚡ Попробовать AniGuard", callback_data="start:try")],
+        ]
+    )
+
+
+def guest_install_keyboard(username: str | None) -> InlineKeyboardMarkup | None:
+    if not username:
+        return None
+    return InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🛡 Подключить AniGuard", url=f"https://t.me/{username}?startgroup=guest")
+    ]])
+
+
 @router.message(CommandStart())
 async def start_handler(message: Message, command: CommandObject) -> None:
     await ensure_context(message)
@@ -968,12 +1184,33 @@ async def start_handler(message: Message, command: CommandObject) -> None:
         await message.answer("Откройте AniGuard в личном чате с ботом.")
         return
 
-    text = (
-        "<b>AniGuard — управление Telegram-беседой</b>\n\n"
-        "Модерация, антирейд, жалобы, ролевые команды, ранги и Премиум через звёзды Telegram.\n"
-        "Добавьте бота администратором в беседу, отправьте там /panel, затем откройте мини-приложение."
+    trial_granted = False
+    if message.from_user:
+        async with SessionFactory() as session:
+            trial = await grant_trial_once(
+                session,
+                entity_type="user",
+                entity_id=message.from_user.id,
+                days=14,
+                trial_kind="user_first_start",
+                plan="trial_user_14d",
+            )
+            trial_granted = trial.granted
+            await session.commit()
+
+    bot_info = await bot.get_me()
+    trial_text = (
+        "\n\n🎁 <b>Пробный Премиум на 14 дней активирован.</b>"
+        if trial_granted else ""
     )
-    await message.answer(text, reply_markup=panel_keyboard())
+    text = (
+        "🛡 <b>AniGuard — защита и управление Telegram-группами</b>\n\n"
+        "Автомодерация, антиспам, антирейд, анализ ссылок, управление участниками "
+        "и игровой мир шиноби.\n\n"
+        "Добавьте AniGuard в группу или сначала попробуйте его возможности."
+        + trial_text
+    )
+    await message.answer(text, reply_markup=start_keyboard(bot_info.username))
 
     if command.args and command.args.startswith("premium_"):
         try:
@@ -983,6 +1220,123 @@ async def start_handler(message: Message, command: CommandObject) -> None:
             pass
     elif command.args == "admin" and message.from_user and message.from_user.id in settings.admin_ids:
         await message.answer("Панель владельца AniGuard:", reply_markup=admin_keyboard())
+
+
+@router.callback_query(F.data == "start:try")
+async def start_try_callback(callback: CallbackQuery) -> None:
+    if callback.message is None:
+        await callback.answer()
+        return
+    bot_info = await bot.get_me()
+    guest_hint = (
+        f"В любом поддерживаемом чате напишите <code>@{html.escape(bot_info.username)} проверь</code> "
+        "ответом на подозрительное сообщение."
+        if bot_info.username else
+        "В Guest Mode вызовите AniGuard ответом на подозрительное сообщение."
+    )
+    await callback.message.answer(
+        "⚡ <b>Попробовать AniGuard</b>\n\n"
+        "• в личном чате напишите <code>Проверь &lt;текст&gt;</code> — AniGuard покажет сигналы риска\n"
+        "• в группе используйте русские команды автомодерации\n"
+        "• игровое меню открывается русской командой <b>Наруто</b>\n\n"
+        + guest_hint,
+        reply_markup=guest_install_keyboard(bot_info.username),
+    )
+    await callback.answer()
+
+
+def _guest_analysis_text(title: str, result: Any) -> str:
+    reason_lines = "\n".join(f"• {html.escape(reason)}" for reason in result.reasons)
+    domain_line = ""
+    if result.domains:
+        domain_line = "\n\n🔗 Домены: " + ", ".join(html.escape(x) for x in result.domains)
+    return (
+        f"{title}\n\n"
+        f"Риск: <b>{result.score}/100</b> — {html.escape(result.label)}.\n\n"
+        f"<b>Причины:</b>\n{reason_lines}{domain_line}"
+    )
+
+
+@router.message(
+    (F.chat.type == ChatType.PRIVATE)
+    & F.text.regexp(r"(?i)^\s*(?:проверь|проверка|анализ)\b(?:\s*[:—-]\s*|\s+).+")
+)
+async def private_demo_analysis_handler(message: Message) -> None:
+    raw = (message.text or "").strip()
+    target = re.sub(r"(?i)^\s*(?:проверь|проверка|анализ)\b\s*[:—-]?\s*", "", raw, count=1).strip()
+    result = await analyze_guest_text(target)
+    bot_info = await bot.get_me()
+    await message.answer(
+        _guest_analysis_text("🛡 <b>Демо-анализ AniGuard</b>", result)
+        + "\n\nЭто демонстрационный анализ. Для автоматической защиты добавьте AniGuard в группу.",
+        reply_markup=guest_install_keyboard(bot_info.username),
+    )
+
+
+@router.guest_message()
+async def guest_mode_handler(message: Message) -> None:
+    if not message.guest_query_id:
+        return
+    bot_info = await bot.get_me()
+    username = bot_info.username or ""
+    raw = (message.text or message.caption or "").strip()
+    if username:
+        raw = re.sub(rf"@{re.escape(username)}\b", "", raw, flags=re.I).strip()
+    normalized = " ".join(raw.casefold().replace("ё", "е").split())
+
+    help_intents = {"", "помощь", "что ты умеешь", "что умеешь", "help"}
+    check_prefixes = ("проверь", "проверка", "проверить", "анализ", "проверка сообщения")
+    reply = message.reply_to_message
+    reply_text = ""
+    if reply is not None:
+        reply_text = (reply.text or reply.caption or "").strip()
+
+    if normalized in help_intents:
+        answer_text = (
+            "🛡 AniGuard на связи.\n\n"
+            "Сейчас я работаю как гость и не являюсь администратором этого чата.\n\n"
+            "Без установки я могу:\n"
+            "• проверить конкретное сообщение\n"
+            "• оценить признаки спама и мошенничества\n"
+            "• проверить подозрительные ссылки\n"
+            "• объяснить найденные риски\n\n"
+            "Ответьте на сообщение и вызовите меня словом «проверь»."
+        )
+    elif normalized.startswith(check_prefixes):
+        target_text = reply_text
+        if not target_text:
+            for prefix in check_prefixes:
+                if normalized.startswith(prefix):
+                    target_text = raw[len(prefix):].strip(" :—-\n")
+                    break
+        if not target_text:
+            answer_text = (
+                "🔍 Чтобы выполнить проверку, ответьте на нужное текстовое сообщение и напишите "
+                f"@{username or 'AniGuardBot'} проверь."
+            )
+        else:
+            result = await analyze_guest_text(target_text)
+            answer_text = (
+                _guest_analysis_text("🛡 <b>Анализ AniGuard</b>", result)
+                + "\n\nВ гостевом режиме AniGuard только анализирует сообщение. "
+                "После установки администратором он сможет автоматически применять настроенные меры модерации."
+            )
+    else:
+        # Useful fallback: treat the text after the mention as the object to inspect.
+        result = await analyze_guest_text(raw)
+        answer_text = _guest_analysis_text("🛡 <b>Быстрая проверка AniGuard</b>", result)
+
+    keyboard = guest_install_keyboard(bot_info.username)
+    result_article = InlineQueryResultArticle(
+        id=hashlib.sha256(f"{message.guest_query_id}:{time.time_ns()}".encode()).hexdigest()[:32],
+        title="AniGuard",
+        input_message_content=InputTextMessageContent(
+            message_text=answer_text,
+            parse_mode=ParseMode.HTML,
+        ),
+        reply_markup=keyboard,
+    )
+    await message.answer_guest_query(result=result_article)
 
 
 async def send_staff_list(message: Message, *, force_naruto: bool | None = None) -> None:
@@ -5151,6 +5505,156 @@ async def closecase_alias_handler(message: Message) -> None:
     await closecase_handler(message, CommandObject(prefix="/", command="closecase", mention=None, args=raw))
 
 
+async def _moderation_v60_policy(session, chat_id: int) -> ModerationPolicyV40:
+    row = await session.scalar(select(ModerationPolicyV40).where(ModerationPolicyV40.chat_id == chat_id))
+    if row is None:
+        row = ModerationPolicyV40(chat_id=chat_id, protection_level="обычный", shadow_mode=False, adaptive_enabled=True)
+        session.add(row)
+        await session.flush()
+    return row
+
+
+@router.message(F.text.regexp(r"(?i)^\s*модерация\s*$"))
+async def moderation_v60_menu_handler(message: Message) -> None:
+    try:
+        await ensure_group_moderator(message)
+        async with SessionFactory() as session:
+            data = await moderation_dashboard_v4(session, message.chat.id)
+        await message.answer(
+            "🛡 <b>Автомодерация 4.0</b>\n\n"
+            f"Уровень защиты: <b>{data['уровень_защиты']}</b>\n"
+            f"Теневой режим: <b>{'включён' if data['теневой_режим'] else 'выключен'}</b>\n"
+            f"Событий риска: <b>{data['событий']}</b> · Средний риск: <b>{data['средний_риск']}/100</b>\n"
+            f"Ожидающих апелляций: <b>{data['апелляций']}</b>\n\n"
+            "Русские команды:\n"
+            "<code>Защита обычная</code> / <code>Защита усиленная</code> / <code>Защита максимальная</code>\n"
+            "<code>Теневой режим вкл</code> / <code>Теневой режим выкл</code>\n"
+            "<code>Адаптивная защита вкл</code> / <code>Адаптивная защита выкл</code>\n"
+            "<code>Риск</code> — ответом на пользователя или с @username\n"
+            "<code>Доверие</code> — ответом на пользователя или с @username\n"
+            "<code>Мод статистика</code>\n"
+            "<code>Защита новичков 24</code> — число часов\n"
+            "<code>Антирейд вкл</code> / <code>Антирейд выкл</code>\n"
+            "<code>Апелляция</code>"
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*защита\s+(обычная|обычный|усиленная|усиленный|максимальная|максимальный)\s*$"))
+async def moderation_v60_protection_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        raw = _normalize_phrase(message.text)
+        level = "максимальный" if "максим" in raw else "усиленный" if "усилен" in raw else "обычный"
+        async with SessionFactory() as session:
+            row = await _moderation_v60_policy(session, message.chat.id)
+            row.protection_level = level
+            await update_chat_settings(session, message.chat.id, {"moderation_protection_level": level, "moderation_v4_enabled": True})
+            await session.commit()
+        await message.answer(f"🛡 Уровень автомодерации: <b>{level}</b>.")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*теневой\s+режим\s+(вкл|включить|выкл|выключить)\s*$"))
+async def moderation_v60_shadow_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        enabled = not any(x in _normalize_phrase(message.text) for x in ("выкл", "выключить"))
+        async with SessionFactory() as session:
+            row = await _moderation_v60_policy(session, message.chat.id)
+            row.shadow_mode = enabled
+            await update_chat_settings(session, message.chat.id, {"moderation_shadow_mode": enabled, "moderation_v4_enabled": True})
+            await session.commit()
+        await message.answer("🧪 Теневой режим включён: решения записываются, но наказания автомодерации не применяются." if enabled else "🛡 Теневой режим выключен: автомодерация снова может применять настроенные действия.")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*адаптивная\s+защита\s+(вкл|включить|выкл|выключить)\s*$"))
+async def moderation_v60_adaptive_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        enabled = not any(x in _normalize_phrase(message.text) for x in ("выкл", "выключить"))
+        async with SessionFactory() as session:
+            row = await _moderation_v60_policy(session, message.chat.id)
+            row.adaptive_enabled = enabled
+            await update_chat_settings(session, message.chat.id, {"moderation_adaptive_enabled": enabled, "adaptive_protection_enabled": enabled})
+            await session.commit()
+        await message.answer(f"🧠 Адаптивная защита <b>{'включена' if enabled else 'выключена'}</b>.")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+async def _moderation_v60_profile_text(message: Message, label: str) -> None:
+    await ensure_group_moderator(message)
+    raw = re.sub(r"(?i)^\s*(?:риск|доверие)\s*", "", message.text or "", count=1).strip()
+    target_id = await resolve_target(message, raw or None)
+    if target_id is None:
+        target_id = message.from_user.id
+    async with SessionFactory() as session:
+        row = await session.scalar(select(ModerationProfileV40).where(ModerationProfileV40.chat_id == message.chat.id, ModerationProfileV40.user_id == target_id))
+    if row is None:
+        await message.answer(f"👤 Для пользователя <code>{target_id}</code> пока нет профиля автомодерации 4.0.")
+        return
+    await message.answer(
+        f"🧠 <b>{label}</b>\nПользователь: <code>{target_id}</code>\n"
+        f"Уровень доверия: <b>{row.trust_score:.1f}/100</b>\n"
+        f"Уровень риска: <b>{row.risk_score:.1f}/100</b>\n"
+        f"Нарушений: <b>{row.violations}</b> · Чистых сообщений: <b>{row.clean_messages}</b>\n"
+        f"Вероятность бота: <b>{row.bot_likelihood * 100:.0f}%</b>"
+    )
+
+
+@router.message(F.text.regexp(r"(?i)^\s*риск(?:\s+.*)?$"))
+async def moderation_v60_risk_handler(message: Message) -> None:
+    try:
+        await _moderation_v60_profile_text(message, "Профиль риска")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*доверие(?:\s+.*)?$"))
+async def moderation_v60_trust_handler(message: Message) -> None:
+    try:
+        await _moderation_v60_profile_text(message, "Доверие участника")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*мод\s+статистика\s*$"))
+async def moderation_v60_stats_handler(message: Message) -> None:
+    try:
+        await ensure_group_moderator(message)
+        async with SessionFactory() as session:
+            data = await moderation_dashboard_v4(session, message.chat.id)
+        filters = "\n".join(f"• {x['название']}: {x['срабатываний']} · точность {x['точность']}%" for x in data['фильтры']) or "• Пока нет данных."
+        await message.answer(
+            f"📊 <b>Статистика автомодерации</b>\n\n"
+            f"Событий: {data['событий']}\nСредний риск: {data['средний_риск']}/100\n"
+            f"Профилей: {data['профилей']}\nАпелляций: {data['апелляций']}\n\n<b>Фильтры</b>\n{filters}"
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*защита\s+новичков\s+(\d{1,3})\s*$"))
+async def moderation_v60_newcomer_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        match = re.search(r"(\d{1,3})", message.text or "")
+        hours = max(1, min(168, int(match.group(1)))) if match else 24
+        async with SessionFactory() as session:
+            row = await _moderation_v60_policy(session, message.chat.id)
+            row.newcomer_hours = hours
+            await update_chat_settings(session, message.chat.id, {"moderation_newcomer_hours": hours, "newcomer_window_hours": hours})
+            await session.commit()
+        await message.answer(f"👶 Усиленная проверка новых участников действует первые <b>{hours} ч.</b>")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
 async def toggle_anti_raid(message: Message, raw: str | None) -> None:
     try:
         await ensure_group_admin(message)
@@ -5337,6 +5841,9 @@ async def permissions_handler(message: Message, command: CommandObject) -> None:
 
 
 async def configure_bot() -> None:
+    me = await bot.get_me()
+    if not bool(getattr(me, "supports_guest_queries", False)):
+        logger.warning("Guest Mode выключен: включите BotFather → Bot Settings → Guest Mode")
     # Telegram разрешает имена slash-команд только латиницей. В строгом русском
     # интерфейсе 6.0 скрываем это меню и ведём пользователя через русские кнопки
     # и естественные команды. Сами старые slash-команды остаются совместимыми.
@@ -5438,6 +5945,11 @@ async def start_polling() -> None:
                 except asyncio.CancelledError:
                     pass
                 globals()[task_name] = None
+        for task in list(_onboarding_tasks.values()):
+            task.cancel()
+        if _onboarding_tasks:
+            await asyncio.gather(*list(_onboarding_tasks.values()), return_exceptions=True)
+        _onboarding_tasks.clear()
 
 
 async def stop_bot() -> None:
@@ -5451,5 +5963,10 @@ async def stop_bot() -> None:
             except asyncio.CancelledError:
                 pass
             globals()[task_name] = None
+    for task in list(_onboarding_tasks.values()):
+        task.cancel()
+    if _onboarding_tasks:
+        await asyncio.gather(*list(_onboarding_tasks.values()), return_exceptions=True)
+    _onboarding_tasks.clear()
     await dp.stop_polling()
     await bot.session.close()

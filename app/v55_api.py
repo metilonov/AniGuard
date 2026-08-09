@@ -49,7 +49,7 @@ async def public_health() -> dict[str, Any]:
     # Публичный health-check не раскрывает внутреннюю инфраструктуру.
     return {
         "status": "ok" if db_ok else "degraded",
-        "version": "6.0.1",
+        "version": "6.2.0",
     }
 
 

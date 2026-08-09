@@ -3,11 +3,12 @@ from __future__ import annotations
 from typing import Any
 
 from aiogram import F, Router
-from aiogram.types import CallbackQuery, Message
+from aiogram.types import CallbackQuery, FSInputFile, Message
 from sqlalchemy import select
 
 from app.db import SessionFactory
 from app.naruto_game.service import GameError, require_profile
+from app.naruto_game.media import get_screen_media
 from .catalog import FEATURES_V60, feature_summary
 from .economy import regional_price
 from .localization import element, rank, village
@@ -60,7 +61,7 @@ async def v6_home(callback: CallbackQuery) -> None:
         state = await ensure_shinobi_state(session, profile)
         await session.commit()
     text = (
-        "🍥 <b>AniGuard 6.0 — Мир шиноби</b>\n\n"
+        "🍥 <b>AniGuard 6.1 — Мир шиноби</b>\n\n"
         f"Шиноби: <b>{profile.name}</b> · {rank(profile.ninja_rank)}\n"
         f"Деревня: <b>{village(profile.village)}</b>\n"
         f"Сейчас: <b>{REGIONS.get(state.location, {}).get('name', state.location)}</b>\n"
@@ -280,7 +281,7 @@ async def v6_war(callback: CallbackQuery) -> None:
 
 @router.callback_query(F.data == "ng6:battle")
 async def v6_battle(callback: CallbackQuery) -> None:
-    await _edit(callback, "⚔️ <b>Боевой движок 6.0</b>\n\nУчитываются боевой стиль, стихии, погода, ручные печати, дистанция, скрытность, ранения, яды, призывы, запретные техники и командные комбинации. Сильнейшая техника не всегда является лучшим выбором.", back_v6())
+    await _edit(callback, "⚔️ <b>Боевой движок 6.1</b>\n\nУчитываются боевой стиль, стихии, погода, ручные печати, дистанция, скрытность, ранения, яды, призывы, запретные техники и командные комбинации. Сильнейшая техника не всегда является лучшим выбором.", back_v6())
 
 
 @router.callback_query(F.data == "ng6:technique")
@@ -307,26 +308,43 @@ async def v6_features(callback: CallbackQuery) -> None:
     summary_text = " · ".join(f"{domain}: {count}" for domain, count in sorted(summary.items(), key=lambda item: (-item[1], item[0])))
     await _edit(
         callback,
-        f"⚙️ <b>AniGuard 6.0 — 110 систем</b>\nСтраница {page + 1}/{total_pages}\n\n{body}\n\n<b>Разделы:</b> {summary_text}\n\nВсе надписи, кнопки и создаваемые изображения для пользователя русифицированы.",
+        f"⚙️ <b>AniGuard 6.1 — 110 систем + визуальный пакет</b>\nСтраница {page + 1}/{total_pages}\n\n{body}\n\n<b>Разделы:</b> {summary_text}\n\nВсе надписи, кнопки и создаваемые изображения для пользователя русифицированы.",
         features_menu(page, total_pages),
     )
+
+
+async def _send_v61_menu(message: Message) -> None:
+    async with SessionFactory() as session:
+        profile = await require_profile(session, message.from_user.id)
+        state = await ensure_shinobi_state(session, profile)
+        await session.commit()
+    media_path, _ = await get_screen_media(message.from_user.id, "home")
+    await message.answer_photo(
+        FSInputFile(str(media_path)),
+        caption=(
+            "🍥 <b>AniGuard 6.1 — Мир шиноби</b>\n\n"
+            f"{profile.name} · {rank(profile.ninja_rank)} · {village(profile.village)}\n"
+            f"Текущее место: {REGIONS.get(state.location, {}).get('name', state.location)}\n"
+            f"Боевой стиль: {STYLE_NAME.get(state.combat_style, 'Сбалансированный')}\n\n"
+            "Главная команда игры: <b>Наруто</b>."
+        ),
+        reply_markup=main_menu_v60(),
+    )
+
+
+@router.message(F.text.regexp(r"(?i)^\s*наруто\s*[.!]?\s*$"))
+async def natural_v61_short_home(message: Message) -> None:
+    try:
+        await _send_v61_menu(message)
+    except Exception as exc:
+        await _answer_error(message, exc)
 
 
 # Естественные русские команды. Технические slash-команды не нужны для доступа к 6.0.
 @router.message(F.text.regexp(r"(?i)^\s*Наруто,\s*(?:мир шиноби|мир 6|версия 6|центр 6)\s*$"))
 async def natural_v6_home(message: Message) -> None:
     try:
-        async with SessionFactory() as session:
-            profile = await require_profile(session, message.from_user.id)
-            state = await ensure_shinobi_state(session, profile)
-            await session.commit()
-        await message.answer(
-            "🍥 <b>AniGuard 6.0 — Мир шиноби</b>\n\n"
-            f"{profile.name} · {rank(profile.ninja_rank)} · {village(profile.village)}\n"
-            f"Текущее место: {REGIONS.get(state.location, {}).get('name', state.location)}\n"
-            f"Боевой стиль: {STYLE_NAME.get(state.combat_style, 'Сбалансированный')}",
-            reply_markup=main_menu_v60(),
-        )
+        await _send_v61_menu(message)
     except Exception as exc:
         await _answer_error(message, exc)
 

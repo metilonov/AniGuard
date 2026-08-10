@@ -204,6 +204,18 @@ def default_chat_settings() -> dict[str, Any]:
 
         # Reports and chat tools.
         "reports_enabled": True,
+        # AniGuard 6.3 Intelligence & Control.
+        "daily_reports_enabled": True,
+        "weekly_reports_enabled": True,
+        "v63_incident_center_enabled": True,
+        "v63_activity_rewards_enabled": True,
+        "v63_referrals_enabled": True,
+        "raid_mode_v63_enabled": False,
+        "raid_mode_v63_until": None,
+        "adaptive_v63_until": None,
+        "adaptive_v63_previous_level": None,
+        "v63_profile": "anime",
+        "naruto_village": "konoha",
         "report_hide_threshold": 3,
         "report_merge_window_seconds": 900,
         "report_categories": ["спам", "оскорбление", "мошенничество", "запрещённый контент", "реклама", "другое"],

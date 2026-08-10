@@ -19,6 +19,7 @@ from aiogram import Bot, Dispatcher, F, Router
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ChatMemberStatus, ChatType, ParseMode
 from aiogram.filters import Command, CommandObject, CommandStart
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram import BaseMiddleware
 from aiogram.types import (
     BotCommand,
@@ -147,6 +148,20 @@ from app.services import (
     utcnow,
 )
 from app.growth import analyze_guest_text, grant_trial_once
+from app.intelligence_control import (
+    add_smart_exception,
+    apply_protection_preset,
+    create_referral,
+    get_exception_state,
+    incident_center,
+    mark_guest_conversion,
+    protection_status,
+    record_guest_event,
+    refresh_v63_automation,
+    set_raid_mode,
+    user_risk_summary,
+    world_newspaper,
+)
 
 
 # ANIGUARD_EMOJI_OUTGOING_V1
@@ -223,7 +238,7 @@ class AccessMiddleware(BaseMiddleware):
                     and (registration_chat.settings or {}).get("registration_completed", True)
                 )
             if not registration_complete:
-                if is_registration_callback:
+                if is_registration_callback or command_token == "/start":
                     return await handler(event, data)
                 return None
 
@@ -819,6 +834,8 @@ async def bot_membership_changed(event: ChatMemberUpdated) -> None:
             plan="trial_group_7d",
         )
         trial_granted = trial.granted
+        if actor_id:
+            await mark_guest_conversion(session, user_id=actor_id, chat_id=event.chat.id)
 
         assert stored_chat is not None
         stored_settings = dict(stored_chat.settings or {})
@@ -1180,8 +1197,19 @@ def guest_install_keyboard(username: str | None) -> InlineKeyboardMarkup | None:
 @router.message(CommandStart())
 async def start_handler(message: Message, command: CommandObject) -> None:
     await ensure_context(message)
+    if message.chat.type in {ChatType.GROUP, ChatType.SUPERGROUP}:
+        payload = (command.args or "").strip()
+        if payload.startswith("ref_") and message.from_user:
+            try:
+                referrer_id = int(payload.removeprefix("ref_"))
+                if referrer_id > 0 and referrer_id != message.from_user.id:
+                    async with SessionFactory() as session:
+                        await create_referral(session, referrer_user_id=referrer_id, referred_chat_id=message.chat.id)
+                        await session.commit()
+            except (TypeError, ValueError):
+                pass
+        return
     if message.chat.type != ChatType.PRIVATE:
-        await message.answer("Откройте AniGuard в личном чате с ботом.")
         return
 
     trial_granted = False
@@ -1239,10 +1267,27 @@ async def start_try_callback(callback: CallbackQuery) -> None:
         "• в личном чате напишите <code>Проверь &lt;текст&gt;</code> — AniGuard покажет сигналы риска\n"
         "• в группе используйте русские команды автомодерации\n"
         "• игровое меню открывается русской командой <b>Наруто</b>\n\n"
-        + guest_hint,
+        + guest_hint
+        + "\n\nℹ️ Guest Mode недоступен в секретных чатах и группах с включённой защитой контента.",
         reply_markup=guest_install_keyboard(bot_info.username),
     )
     await callback.answer()
+
+
+@router.message(F.text.regexp(r"(?i)^\s*(?:гуест\s+статус|гостевой\s+режим|guest\s+status)\s*$"))
+async def guest_status_handler(message: Message) -> None:
+    info = await bot.get_me()
+    enabled = bool(getattr(info, "supports_guest_queries", False))
+    resolved_updates = set(dp.resolve_used_update_types())
+    resolved_updates.add("guest_message")
+    await message.answer(
+        "🧪 <b>Диагностика Guest Mode</b>\n\n"
+        f"BotFather / supports_guest_queries: <b>{'ВКЛ' if enabled else 'ВЫКЛ'}</b>\n"
+        f"Обработчик guest_message: <b>{'ВКЛ' if 'guest_message' in resolved_updates else 'ВЫКЛ'}</b>\n"
+        "Ответ через answerGuestQuery: <b>ВКЛ</b>\n\n"
+        "Важно: Telegram не вызывает гостевых ботов в секретных чатах и в группах "
+        "с включённой защитой контента (запрет сохранения/пересылки)."
+    )
 
 
 def _guest_analysis_text(title: str, result: Any) -> str:
@@ -1273,10 +1318,41 @@ async def private_demo_analysis_handler(message: Message) -> None:
     )
 
 
+def _guest_plain_text(value: str) -> str:
+    # answerGuestQuery accepts an inline-style result.  Keep a plain-text fallback
+    # because Telegram may reject a rich guest result if a client/chat does not
+    # accept some optional markup field.
+    return html.unescape(re.sub(r"<[^>]+>", "", value))
+
+
+def _guest_result_article(
+    *,
+    query_id: str,
+    answer_text: str,
+    username: str | None,
+    rich: bool,
+) -> InlineQueryResultArticle:
+    content = InputTextMessageContent(
+        message_text=answer_text if rich else _guest_plain_text(answer_text),
+        parse_mode=ParseMode.HTML if rich else None,
+    )
+    return InlineQueryResultArticle(
+        id=hashlib.sha256(f"{query_id}:{time.time_ns()}:{'rich' if rich else 'plain'}".encode()).hexdigest()[:32],
+        title="AniGuard",
+        input_message_content=content,
+        reply_markup=guest_install_keyboard(username) if rich else None,
+    )
+
+
 @router.guest_message()
 async def guest_mode_handler(message: Message) -> None:
-    if not message.guest_query_id:
+    # Do not silently swallow malformed guest updates.  A valid Telegram guest
+    # update always carries guest_query_id, which is required by answerGuestQuery.
+    guest_query_id = str(message.guest_query_id or "").strip()
+    if not guest_query_id:
+        logger.warning("Guest message received without guest_query_id; cannot answer")
         return
+
     bot_info = await bot.get_me()
     username = bot_info.username or ""
     raw = (message.text or message.caption or "").strip()
@@ -1326,17 +1402,54 @@ async def guest_mode_handler(message: Message) -> None:
         result = await analyze_guest_text(raw)
         answer_text = _guest_analysis_text("🛡 <b>Быстрая проверка AniGuard</b>", result)
 
-    keyboard = guest_install_keyboard(bot_info.username)
-    result_article = InlineQueryResultArticle(
-        id=hashlib.sha256(f"{message.guest_query_id}:{time.time_ns()}".encode()).hexdigest()[:32],
-        title="AniGuard",
-        input_message_content=InputTextMessageContent(
-            message_text=answer_text,
-            parse_mode=ParseMode.HTML,
-        ),
-        reply_markup=keyboard,
+    # Telegram documents answerGuestQuery as the canonical reply mechanism for a
+    # guest_message.  Call it explicitly instead of relying on the Message shortcut
+    # so the reply is independent from Message-bound bot context.
+    rich_result = _guest_result_article(
+        query_id=guest_query_id,
+        answer_text=answer_text,
+        username=bot_info.username,
+        rich=True,
     )
-    await message.answer_guest_query(result=result_article)
+    try:
+        await bot.answer_guest_query(guest_query_id=guest_query_id, result=rich_result)
+    except TelegramBadRequest as exc:
+        logger.warning("Rich Guest Mode response rejected by Telegram, retrying plain result: %s", exc)
+        plain_result = _guest_result_article(
+            query_id=guest_query_id,
+            answer_text=answer_text,
+            username=None,
+            rich=False,
+        )
+        try:
+            await bot.answer_guest_query(guest_query_id=guest_query_id, result=plain_result)
+        except TelegramAPIError:
+            logger.exception("Guest Mode plain fallback failed")
+            return
+    except TelegramAPIError:
+        logger.exception("Guest Mode answerGuestQuery failed")
+        return
+
+    # Persist analytics only after Telegram accepted the guest response.  Guest
+    # updates provide explicit caller fields; prefer them over ordinary message
+    # sender/chat fields when available.
+    try:
+        caller_user = message.guest_bot_caller_user or message.from_user
+        caller_chat = message.guest_bot_caller_chat or message.chat
+        async with SessionFactory() as session:
+            raw_command = (message.text or "").casefold()
+            command_key = "проверь" if "пров" in raw_command else "помощь" if "пом" in raw_command else "возможности"
+            await record_guest_event(
+                session,
+                user_id=caller_user.id if caller_user else None,
+                chat_id=caller_chat.id if caller_chat else None,
+                command=command_key,
+                outcome="analysis" if "пров" in raw_command else "demo",
+                metadata={"has_reply": bool(message.reply_to_message)},
+            )
+            await session.commit()
+    except Exception:
+        logger.debug("Could not persist Guest Mode analytics", exc_info=True)
 
 
 async def send_staff_list(message: Message, *, force_naruto: bool | None = None) -> None:
@@ -2911,13 +3024,25 @@ async def operations_maintenance_worker() -> None:
         try:
             async with SessionFactory() as session:
                 events = await run_operations_maintenance(session)
+                events.extend(await refresh_v63_automation(session))
                 await session.commit()
             for event in events:
                 kind = event.get("kind")
                 chat_id = int(event.get("chat_id") or 0)
-                if not chat_id:
-                    continue
                 try:
+                    if kind == "trial_reminder" and event.get("entity_type") == "user":
+                        user_id = int(event.get("entity_id") or 0)
+                        if user_id:
+                            reminder = str(event.get("reminder") or "")
+                            text = (
+                                "🎁 <b>Премиум AniGuard закончится через 3 дня.</b>" if reminder == "3d" else
+                                "⏳ <b>Премиум AniGuard закончится через 1 день.</b>" if reminder == "1d" else
+                                "ℹ️ <b>Пробный Премиум AniGuard завершён.</b> Базовые функции остаются доступны. Премиум-правила, расширенные кастомные команды и Премиум-игровые возможности заморожены до продления."
+                            )
+                            await bot.send_message(user_id, text)
+                        continue
+                    if not chat_id:
+                        continue
                     if kind == "emergency_expired":
                         await bot.set_chat_permissions(chat_id, full_permissions())
                         await bot.send_message(chat_id, "Экстренный режим завершён автоматически. Ограничения беседы сняты.")
@@ -2950,6 +3075,65 @@ async def operations_maintenance_worker() -> None:
                             f"Банов: {payload.get('bans', 0)}\n"
                             f"Апелляций: {payload.get('appeals', 0)}",
                         )
+                    elif kind == "adaptive_protection_raised":
+                        await bot.send_message(chat_id, f"🧠 Адаптивная защита временно повышена до уровня <b>{html.escape(str(event.get('level') or 'усиленный'))}</b>. Событий риска за 5 минут: {int(event.get('risk_events') or 0)}.")
+                    elif kind == "adaptive_protection_restored":
+                        await bot.send_message(chat_id, f"🛡 Адаптивная защита вернула штатный уровень: <b>{html.escape(str(event.get('level') or 'обычный'))}</b>.")
+                    elif kind == "raid_mode_expired":
+                        await bot.send_message(chat_id, "🛡 Режим рейда завершён автоматически. Усиленные временные ограничения сняты.")
+                    elif kind == "retention_24h":
+                        payload = event.get("payload") or {}
+                        text = (
+                            "🛡 <b>Первый день AniGuard</b>\n\n"
+                            f"Действий модерации: {payload.get('moderation_actions', 0)}\n"
+                            f"Подозрительных сообщений: {payload.get('spam_events', 0)}\n"
+                            f"Опасных ссылок: {payload.get('blocked_links', 0)}\n"
+                            f"Новых участников: {payload.get('new_members', 0)}"
+                        )
+                        async with SessionFactory() as notify_session:
+                            notify_chat = await notify_session.get(Chat, chat_id)
+                            owner_id = int((notify_chat.settings or {}).get("owner_user_id") or 0) if notify_chat else 0
+                        if owner_id:
+                            try:
+                                await bot.send_message(owner_id, text)
+                            except Exception:
+                                await bot.send_message(chat_id, text)
+                        else:
+                            await bot.send_message(chat_id, text)
+                    elif kind == "daily_report":
+                        payload = event.get("payload") or {}
+                        text = (
+                            "📊 <b>AniGuard за 24 часа</b>\n\n"
+                            f"Действий модерации: {payload.get('moderation_actions', 0)}\n"
+                            f"Спам-событий: {payload.get('spam_events', 0)}\n"
+                            f"Заблокировано ссылок: {payload.get('blocked_links', 0)}\n"
+                            f"Новых участников: {payload.get('new_members', 0)}\n"
+                            f"Активных участников: {payload.get('active_users', 0)}"
+                        )
+                        async with SessionFactory() as notify_session:
+                            notify_chat = await notify_session.get(Chat, chat_id)
+                            owner_id = int((notify_chat.settings or {}).get("owner_user_id") or 0) if notify_chat else 0
+                        if owner_id:
+                            try:
+                                await bot.send_message(owner_id, text)
+                            except Exception:
+                                pass
+                    elif kind == "activity_reward":
+                        reward = int(event.get("reward") or 0)
+                        if reward > 0:
+                            await bot.send_message(chat_id, f"🍃 Здоровая активность группы принесла миру шиноби <b>+{reward}</b> ресурсов. Флуд и нарушения уменьшают награду.")
+                    elif kind == "trial_reminder" and event.get("entity_type") == "chat":
+                        reminder = str(event.get("reminder") or "")
+                        text = (
+                            "🎁 Премиум группы закончится через 3 дня." if reminder == "3d" else
+                            "⏳ Премиум группы закончится через 1 день." if reminder == "1d" else
+                            "ℹ️ Пробный Премиум группы завершён. Базовая защита продолжает работать. Премиум-правила, расширенные сценарии карантина и Премиум-команды заморожены до продления."
+                        )
+                        await bot.send_message(chat_id, text)
+                    elif kind == "referral_reward":
+                        user_id = int(event.get("user_id") or 0)
+                        if user_id:
+                            await bot.send_message(user_id, f"🎁 Реферальная группа прошла проверку активности. Вам начислено <b>+{int(event.get('days') or 3)} дня Премиум</b>.")
                 except Exception:
                     # Database transitions must not be rolled back because Telegram
                     # temporarily refused an informational message.
@@ -3282,7 +3466,19 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
             message.voice, message.video_note, message.animation, message.sticker,
         ))
         domains = _message_domains(message, text)
-        has_link_any = bool(domains) or "t.me/" in lowered
+        exception_state = await get_exception_state(
+            session,
+            chat_id=chat.id,
+            user_id=membership.user_id,
+            domains=domains,
+            text=text,
+            is_bot=bool(getattr(message.from_user, "is_bot", False)),
+        )
+        if exception_state.trusted_user or exception_state.trusted_bot:
+            privileged_sender = True
+        if exception_state.allowed_domains:
+            domains = {d for d in domains if d.casefold().removeprefix("www.") not in exception_state.allowed_domains}
+        has_link_any = bool(domains) or ("t.me/" in lowered and "t.me" not in exception_state.allowed_domains)
         premium_access = await has_premium_access(session, chat_id=chat.id, user_id=membership.user_id)
 
         def enabled(key: str, old_key: str | None = None) -> bool:
@@ -3404,6 +3600,8 @@ async def enforce_message_protection(message: Message, chat: Chat, membership: M
 
         blocked_words = [str(word).casefold().strip() for word in settings_data.get("blocked_words", []) if str(word).strip()]
         blocked_trigger = any(word in lowered for word in blocked_words)
+        if exception_state.allowed_phrases:
+            blocked_trigger = False
         if enabled("obfuscation_filter_enabled") and premium_access and blocked_words:
             normalized = _normalize_obfuscated(text)
             blocked_trigger = blocked_trigger or any(_normalize_obfuscated(word) in normalized for word in blocked_words)
@@ -5346,6 +5544,31 @@ async def unified_chatinfo_alias_handler(message: Message) -> None:
     await chatinfo_handler(message)
 
 
+
+async def try_v63_natural_command(message: Message) -> bool:
+    """Dispatch 6.3 natural-language controls before the broad group pipeline."""
+    text = (message.text or "").strip()
+    if not text:
+        return False
+    routes = (
+        (r"(?i)^\s*(?:центр\s+защиты|центр\s+инцидентов|инциденты)\s*$", "v63_incident_center_handler"),
+        (r"(?i)^\s*(?:состояние\s+защиты|защита\s+статус)\s*$", "v63_protection_status_handler"),
+        (r"(?i)^\s*режим\s+рейда(?:\s+\d{1,3})?\s*$", "v63_raid_mode_handler"),
+        (r"(?i)^\s*(?:выключить|отключить)\s+режим\s+рейда\s*$", "v63_raid_mode_off_handler"),
+        (r"(?i)^\s*профиль\s+защиты\s+.+$", "v63_preset_handler"),
+        (r"(?i)^\s*умное\s+исключение\s+.+$", "v63_exception_handler"),
+        (r"(?i)^\s*вестник(?:\s+мира\s+шиноби)?\s*$", "v63_newspaper_handler"),
+        (r"(?i)^\s*риск\s+пользователя(?:\s+.*)?$", "v63_user_risk_handler"),
+    )
+    for pattern, handler_name in routes:
+        if re.match(pattern, text):
+            handler = globals().get(handler_name)
+            if handler is not None:
+                await handler(message)
+                return True
+    return False
+
+
 @router.message((F.chat.type == ChatType.GROUP) | (F.chat.type == ChatType.SUPERGROUP))
 async def group_message_pipeline(message: Message) -> None:
     if not message.from_user or message.from_user.is_bot:
@@ -5368,6 +5591,8 @@ async def group_message_pipeline(message: Message) -> None:
         return
 
     try:
+        if await try_v63_natural_command(message):
+            return
         if await try_builtin_game_action(message, chat, membership):
             return
         if await try_basic_moderation_command(message, chat, membership):
@@ -5840,6 +6065,171 @@ async def permissions_handler(message: Message, command: CommandObject) -> None:
         await send_admin_error(message, exc)
 
 
+
+# ---------------------------------------------------------------------------
+# AniGuard 6.3 — Intelligence & Control commands
+# ---------------------------------------------------------------------------
+
+@router.message(F.text.regexp(r"(?i)^\s*(?:центр\s+защиты|центр\s+инцидентов|инциденты)\s*$"))
+async def v63_incident_center_handler(message: Message) -> None:
+    try:
+        await ensure_group_moderator(message)
+        async with SessionFactory() as session:
+            rows = await incident_center(session, chat_id=message.chat.id, limit=8)
+        if not rows:
+            await message.answer("✅ Зафиксированных инцидентов пока нет.")
+            return
+        lines = ["🚨 <b>Центр инцидентов</b>", ""]
+        for row in rows:
+            risk = row.get("risk_score")
+            risk_text = f" · риск {risk}/100" if risk is not None else ""
+            lines.append(f"• <b>{html.escape(str(row.get('action') or 'событие'))}</b>{risk_text} — {html.escape(str(row.get('reason') or 'без причины'))[:180]}")
+        lines.append("\nПолная история и объяснение решений доступны в /control.")
+        await message.answer("\n".join(lines))
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*(?:состояние\s+защиты|защита\s+статус)\s*$"))
+async def v63_protection_status_handler(message: Message) -> None:
+    try:
+        await ensure_group_moderator(message)
+        async with SessionFactory() as session:
+            data = await protection_status(session, chat_id=message.chat.id)
+        await message.answer(
+            "🛡 <b>Состояние защиты</b>\n\n"
+            f"Защита: <b>{'активна' if data['active'] else 'отключена'}</b>\n"
+            f"Уровень: <b>{html.escape(str(data['protection_level']))}</b>\n"
+            f"Антиспам: {'✅' if data['anti_spam'] else '❌'}\n"
+            f"Антирейд: {'✅' if data['anti_raid'] else '❌'}\n"
+            f"NSFW/медиа: {'✅' if data['nsfw'] else '❌'}\n"
+            f"Ссылки: {'✅' if data['links'] else '❌'}\n"
+            f"Новички: {'✅' if data['newcomers'] else '❌'}\n"
+            f"Режим рейда: {'🚨 включён' if data['raid_mode'] else 'выключен'}\n"
+            f"Событий риска за 10 минут: <b>{data['risk_last_10m']}</b>"
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*режим\s+рейда(?:\s+(\d{1,3}))?\s*$"))
+async def v63_raid_mode_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        match = re.search(r"(\d{1,3})", message.text or "")
+        minutes = int(match.group(1)) if match else 30
+        async with SessionFactory() as session:
+            result = await set_raid_mode(session, chat_id=message.chat.id, actor_id=message.from_user.id, enabled=True, minutes=minutes)
+            await session.commit()
+        await message.answer(
+            "🚨 <b>Режим рейда включён</b>\n\n"
+            "• максимальная Модерация 4.0\n"
+            "• CAPTCHA для новичков\n"
+            "• запрет ссылок и медиа новичков\n"
+            "• координированный антиспам и антирейд\n"
+            f"• автоматическое завершение через {max(5, min(minutes, 240))} мин.\n\n"
+            f"Создана резервная копия #{result['snapshot_id']}."
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*(?:выключить|отключить)\s+режим\s+рейда\s*$"))
+async def v63_raid_mode_off_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        async with SessionFactory() as session:
+            await set_raid_mode(session, chat_id=message.chat.id, actor_id=message.from_user.id, enabled=False)
+            await session.commit()
+        await message.answer("🛡 Режим рейда отключён.")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*профиль\s+защиты\s+(аниме|игровой|игра|большой|сообщество|приватный|anime|game|large|private)\s*$"))
+async def v63_preset_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        preset = re.sub(r"(?i)^\s*профиль\s+защиты\s+", "", message.text or "").strip()
+        async with SessionFactory() as session:
+            result = await apply_protection_preset(session, chat_id=message.chat.id, preset=preset, actor_id=message.from_user.id)
+            await session.commit()
+        await message.answer(f"🧠 Профиль <b>{html.escape(result['label'])}</b> применён. Перед изменением создана резервная копия #{result['snapshot_id']}.")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*умное\s+исключение\s+(user|domain|phrase|bot|пользователь|домен|фраза|бот)\s+.+$"))
+async def v63_exception_handler(message: Message) -> None:
+    try:
+        await ensure_group_admin(message)
+        match = re.match(r"(?i)^\s*умное\s+исключение\s+(\S+)\s+(.+?)\s*$", message.text or "")
+        if not match:
+            raise ValueError("Пример: Умное исключение домен example.com")
+        kind, value = match.group(1).casefold(), match.group(2).strip()
+        kind = {"пользователь":"user", "домен":"domain", "фраза":"phrase", "бот":"bot"}.get(kind, kind)
+        async with SessionFactory() as session:
+            row = await add_smart_exception(session, chat_id=message.chat.id, kind=kind, value=value, created_by=message.from_user.id)
+            await session.commit()
+        await message.answer(f"✅ Исключение добавлено: <b>{html.escape(row.kind)}</b> · <code>{html.escape(row.value)}</code>")
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*вестник(?:\s+мира\s+шиноби)?\s*$"))
+async def v63_newspaper_handler(message: Message) -> None:
+    try:
+        await ensure_context(message)
+        async with SessionFactory() as session:
+            data = await world_newspaper(session, limit=6)
+        lines = [f"📰 <b>Вестник мира шиноби · день {data['day']}</b>", ""]
+        for item in data.get("headlines", [])[:6]:
+            lines.append(f"• <b>{html.escape(str(item['title']))}</b> — {html.escape(str(item['text']))[:240]}")
+        if not data.get("headlines"):
+            lines.append("Сегодня мир шиноби необычно тих.")
+        await message.answer("\n".join(lines))
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*реферал(?:ьная\s+ссылка)?\s*$"))
+async def v63_referral_handler(message: Message) -> None:
+    try:
+        if not message.from_user:
+            return
+        info = await bot.get_me()
+        if not info.username:
+            raise ValueError("У бота не задан username")
+        url = f"https://t.me/{info.username}?startgroup=ref_{message.from_user.id}"
+        await message.answer(
+            "🎁 <b>Реферальная ссылка AniGuard</b>\n\n"
+            "Если по этой ссылке AniGuard установят в новую активную группу и она останется активной 24 часа, вы получите <b>+3 дня Премиум</b>.\n\n"
+            f"<code>{html.escape(url)}</code>"
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
+@router.message(F.text.regexp(r"(?i)^\s*риск\s+пользователя(?:\s+.*)?$"))
+async def v63_user_risk_handler(message: Message) -> None:
+    try:
+        await ensure_group_moderator(message)
+        raw = re.sub(r"(?i)^\s*риск\s+пользователя\s*", "", message.text or "").strip()
+        target_id = await resolve_target(message, raw or None) or message.from_user.id
+        async with SessionFactory() as session:
+            data = await user_risk_summary(session, chat_id=message.chat.id, user_id=target_id)
+        await message.answer(
+            "🧠 <b>Репутация риска</b>\n\n"
+            f"Пользователь: <code>{target_id}</code>\n"
+            f"Уровень риска: <b>{data['level']}</b> · {data['risk']}/100\n"
+            f"Доверие: <b>{data['trust']}/100</b>\n"
+            f"Нарушений за 30 дней: {data['violations_30d']}\n"
+            f"Тяжёлых: {data['severe_30d']}"
+        )
+    except Exception as exc:
+        await send_admin_error(message, exc)
+
+
 async def configure_bot() -> None:
     me = await bot.get_me()
     if not bool(getattr(me, "supports_guest_queries", False)):
@@ -5934,7 +6324,13 @@ async def start_polling() -> None:
     _captcha_worker_task = asyncio.create_task(captcha_expiry_worker(), name="aniguard-captcha-expiry")
     _operations_worker_task = asyncio.create_task(operations_maintenance_worker(), name="aniguard-operations-maintenance")
     try:
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        # Force guest_message into getUpdates even if a framework resolver or an
+        # older deployment cache misses the newly added observer type.  Preserve
+        # every other update type already used by the project.
+        allowed_updates = set(dp.resolve_used_update_types())
+        allowed_updates.add("guest_message")
+        logger.info("Telegram polling allowed_updates=%s", sorted(allowed_updates))
+        await dp.start_polling(bot, allowed_updates=sorted(allowed_updates))
     finally:
         for task_name in ("_captcha_worker_task", "_operations_worker_task"):
             task = globals().get(task_name)

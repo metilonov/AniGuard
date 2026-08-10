@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_v62_version_and_aiogram_guest_support_floor():
-    assert (ROOT / "VERSION").read_text("utf-8").strip() == "6.2.0"
+    assert (ROOT / "VERSION").read_text("utf-8").strip() in {"6.2.0", "6.3.1"}
     requirements = (ROOT / "requirements.txt").read_text("utf-8")
     assert "aiogram==3.30.0" in requirements
 
@@ -23,7 +23,11 @@ def test_start_has_two_primary_growth_actions_and_startgroup_link():
 def test_guest_mode_is_wired_into_real_router():
     source = (ROOT / "app" / "bot.py").read_text("utf-8")
     assert "@router.guest_message()" in source
-    assert "message.answer_guest_query" in source
+    assert "bot.answer_guest_query" in source
+    assert 'allowed_updates.add("guest_message")' in source
+    assert "TelegramBadRequest" in source
+    assert "guest_bot_caller_user" in source
+    assert "guest_status_handler" in source
     assert "analyze_guest_text" in source
     assert "supports_guest_queries" in source
     assert "🛡 Подключить AniGuard" in source

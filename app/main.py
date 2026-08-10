@@ -15,6 +15,7 @@ from app.premium_account import router as premium_account_router
 from app.api import router as api_router
 from app.v55_api import router as v55_api_router
 from app.v60_api import router as v60_api_router
+from app.v63_api import router as v63_api_router
 from app.store import router as store_router
 from app.bot import start_polling, stop_bot
 from app.naruto_game import install_naruto_game
@@ -63,12 +64,13 @@ async def lifespan(app: FastAPI):
             pass
 
 
-app = FastAPI(title="AniGuard", version="6.2.0", lifespan=lifespan)
+app = FastAPI(title="AniGuard", version="6.3.1", lifespan=lifespan)
 app.add_middleware(SecurityHTTPMiddleware, max_body_bytes=settings.max_request_body_bytes)
 app.include_router(premium_account_router)
 app.include_router(api_router)
 app.include_router(v55_api_router)
 app.include_router(v60_api_router)
+app.include_router(v63_api_router)
 app.include_router(store_router)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -105,6 +107,15 @@ async def mini_app() -> HTMLResponse:
 async def shinobi_world_panel() -> FileResponse:
     return FileResponse(
         STATIC_DIR / "shinobi_world_v60.html",
+        headers=NO_CACHE_HEADERS,
+    )
+
+
+@app.get("/control", include_in_schema=False)
+@app.get("/control/", include_in_schema=False)
+async def control_center_v63() -> FileResponse:
+    return FileResponse(
+        STATIC_DIR / "control_center_v63.html",
         headers=NO_CACHE_HEADERS,
     )
 

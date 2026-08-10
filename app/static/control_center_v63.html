@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>AniGuard 6.3 — Центр управления</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root{color-scheme:dark;background:#0b0d12;color:#f4f6fb;font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+    *{box-sizing:border-box} body{margin:0;padding:18px;background:radial-gradient(circle at top,#172036,#0b0d12 48%);min-height:100vh}
+    .wrap{max-width:980px;margin:0 auto}.head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+    h1{font-size:24px;margin:0}.muted{color:#aab2c5}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+    .card{background:rgba(24,29,41,.92);border:1px solid #2c3548;border-radius:18px;padding:16px;box-shadow:0 12px 36px #0005}
+    .title{font-weight:800;margin-bottom:8px}.big{font-size:28px;font-weight:900}.row{display:flex;justify-content:space-between;gap:12px;margin:7px 0}.ok{color:#89e08d}.warn{color:#ffd180}.bad{color:#ff8a80}
+    button,select,input{width:100%;border:1px solid #39445d;border-radius:12px;padding:12px;background:#111722;color:#fff;font:inherit;margin-top:8px}
+    button{cursor:pointer;font-weight:800;background:#1b263b}.danger{background:#3a1619}.green{background:#16351f}.list{display:grid;gap:8px}.item{background:#10151f;border:1px solid #293146;border-radius:12px;padding:10px}.small{font-size:13px}.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.actions button{width:auto;margin:0;padding:8px 10px;font-size:12px}
+    pre{white-space:pre-wrap;word-break:break-word;background:#0d1119;border-radius:12px;padding:12px;max-height:340px;overflow:auto}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head"><div><h1>🛡 AniGuard 6.3</h1><div class="muted">Intelligence & Control</div></div><button id="reload" style="width:auto">Обновить</button></div>
+  <div class="card" style="margin-bottom:12px">
+    <div class="title">Группа</div>
+    <input id="chatId" inputmode="numeric" placeholder="Telegram chat ID">
+    <button id="load">Открыть центр управления</button>
+  </div>
+  <div class="grid">
+    <div class="card"><div class="title">🛡 Состояние защиты</div><div id="protection" class="muted">Выберите группу</div><button class="danger" id="raidOn">🚨 Режим рейда — 30 минут</button><button id="raidOff">Отключить режим рейда</button></div>
+    <div class="card"><div class="title">📊 За 24 часа</div><div id="daily" class="muted">Нет данных</div></div>
+    <div class="card"><div class="title">🧠 Мастер настройки</div><select id="preset"><option value="anime">Аниме-чат</option><option value="game">Игровой чат</option><option value="large">Большое сообщество</option><option value="private">Приватная группа</option></select><button class="green" id="applyPreset">Применить с резервной копией</button></div>
+    <div class="card"><div class="title">📈 Аналитика недели</div><div id="week" class="muted">Нет данных</div></div>
+  </div>
+  <div class="card" style="margin-top:12px"><div class="title">🚨 Центр инцидентов</div><div id="incidents" class="list"><div class="muted">Нет данных</div></div></div>
+  <div class="grid" style="margin-top:12px">
+    <div class="card"><div class="title">✅ Умные исключения</div><select id="excKind"><option value="user">Пользователь</option><option value="domain">Домен</option><option value="phrase">Фраза</option><option value="bot">Бот</option></select><input id="excValue" placeholder="ID, домен или фраза"><button id="addException">Добавить</button><div id="exceptions" class="list" style="margin-top:10px"></div></div>
+    <div class="card"><div class="title">⚙️ Импорт / экспорт</div><button id="exportSettings">Экспортировать настройки</button><pre id="exportBox" class="small"></pre><textarea id="importBox" style="width:100%;min-height:120px;border-radius:12px;background:#0d1119;color:white;border:1px solid #39445d;padding:10px" placeholder="Вставьте JSON экспорта"></textarea><button id="importSettings">Импортировать с резервной копией</button></div>
+    <div class="card"><div class="title">↩ Резервные копии</div><div class="muted small">Перед опасными изменениями AniGuard создаёт снимок автоматически.</div><div id="snapshots" class="list" style="margin-top:10px"></div></div>
+  </div>
+</div>
+<script>
+(() => {
+  const tg=window.Telegram?.WebApp; if(tg){tg.ready();tg.expand();}
+  const esc=v=>String(v??'').replace(/[&<>'"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+  const $=id=>document.getElementById(id); let chatId='';
+  const api=async(path,opts={})=>{const headers=new Headers(opts.headers||{});headers.set('Content-Type','application/json');if(tg?.initData)headers.set('X-Telegram-Init-Data',tg.initData);const r=await fetch(path,{...opts,headers});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||`HTTP ${r.status}`);return r.status===204?null:r.json();};
+  const render=async()=>{chatId=$('chatId').value.trim();if(!chatId)return;try{const d=await api(`/api/v63/chats/${encodeURIComponent(chatId)}/control`);const p=d.protection||{};$('protection').innerHTML=`<div class="big ${p.active?'ok':'bad'}">${p.active?'Активна':'Отключена'}</div><div class="row"><span>Уровень</span><b>${esc(p.protection_level)}</b></div><div class="row"><span>Антирейд</span><b>${p.anti_raid?'Да':'Нет'}</b></div><div class="row"><span>NSFW</span><b>${p.nsfw?'Да':'Нет'}</b></div><div class="row"><span>Риск 10 мин.</span><b>${esc(p.risk_last_10m)}</b></div>`;const day=d.daily||{};$('daily').innerHTML=`<div class="row"><span>Действий модерации</span><b>${esc(day.moderation_actions||0)}</b></div><div class="row"><span>Спам-событий</span><b>${esc(day.spam_events||0)}</b></div><div class="row"><span>Ссылок заблокировано</span><b>${esc(day.blocked_links||0)}</b></div><div class="row"><span>Новых участников</span><b>${esc(day.new_members||0)}</b></div>`;const w=d.analytics||{};$('week').textContent=(w.days||[]).map((x,i)=>`${x}: спам ${w.spam_events?.[i]||0}, мод. ${w.moderation_actions?.[i]||0}`).join('\n')||'История появится после ежедневных снимков';$('incidents').innerHTML=(d.incidents||[]).map(x=>`<div class="item"><b>${esc(x.action)}</b> · ${esc(x.risk_score??'—')}/100<div class="small muted">${esc(x.reason||'Без причины')}</div><div class="actions"><button data-inc="false_positive" data-source="${esc(x.source)}" data-id="${esc(x.id)}">Не ошибка</button>${x.user_id?`<button data-inc="trust_user" data-source="${esc(x.source)}" data-id="${esc(x.id)}">Доверять</button><button data-inc="undo" data-source="${esc(x.source)}" data-id="${esc(x.id)}">Отменить</button><button class="danger" data-inc="ban" data-source="${esc(x.source)}" data-id="${esc(x.id)}">Бан</button>`:''}</div></div>`).join('')||'<div class="muted">Инцидентов нет</div>';$('exceptions').innerHTML=(d.exceptions||[]).map(x=>`<div class="item"><b>${esc(x.kind)}</b>: ${esc(x.value)}</div>`).join('')||'<div class="muted">Исключений нет</div>';const snaps=await api(`/api/v63/chats/${encodeURIComponent(chatId)}/snapshots`);$('snapshots').innerHTML=(snaps.items||[]).slice(0,8).map(x=>`<div class="item"><b>#${esc(x.id)}</b> · ${esc(x.kind)}<div class="small muted">${esc(x.created_at)}</div><button data-restore="${esc(x.id)}">↩ Откатиться к снимку</button></div>`).join('')||'<div class="muted">Снимков пока нет</div>';}catch(e){alert(e.message)}};
+  $('load').onclick=render;$('reload').onclick=render;
+  $('raidOn').onclick=async()=>{if(!chatId)return;await api(`/api/v63/chats/${chatId}/raid-mode`,{method:'POST',body:JSON.stringify({enabled:true,minutes:30})});render()};
+  $('raidOff').onclick=async()=>{if(!chatId)return;await api(`/api/v63/chats/${chatId}/raid-mode`,{method:'POST',body:JSON.stringify({enabled:false})});render()};
+  $('applyPreset').onclick=async()=>{if(!chatId)return;const r=await api(`/api/v63/chats/${chatId}/preset/${$('preset').value}`,{method:'POST'});alert(`Профиль применён. Резервная копия #${r.snapshot_id}`);render()};
+  $('addException').onclick=async()=>{if(!chatId)return;await api(`/api/v63/chats/${chatId}/exceptions`,{method:'POST',body:JSON.stringify({kind:$('excKind').value,value:$('excValue').value})});$('excValue').value='';render()};
+  $('exportSettings').onclick=async()=>{if(!chatId)return;const r=await api(`/api/v63/chats/${chatId}/settings/export`);$('exportBox').textContent=JSON.stringify(r,null,2)};
+  $('importSettings').onclick=async()=>{if(!chatId)return;const payload=JSON.parse($('importBox').value);const r=await api(`/api/v63/chats/${chatId}/settings/import`,{method:'POST',body:JSON.stringify(payload)});alert(`Применено: ${r.applied}. Резервная копия #${r.snapshot_id}`);render()};
+  document.addEventListener('click',async e=>{const b=e.target.closest('button[data-inc]');if(b&&chatId){try{await api(`/api/v63/chats/${chatId}/incidents/${encodeURIComponent(b.dataset.source)}/${encodeURIComponent(b.dataset.id)}/action`,{method:'POST',body:JSON.stringify({action:b.dataset.inc})});render()}catch(err){alert(err.message)}return}const r=e.target.closest('button[data-restore]');if(r&&chatId){if(!confirm(`Откатить настройки к снимку #${r.dataset.restore}?`))return;try{await api(`/api/v63/chats/${chatId}/snapshots/${encodeURIComponent(r.dataset.restore)}/restore`,{method:'POST',body:JSON.stringify({confirm:true})});alert('Настройки восстановлены');render()}catch(err){alert(err.message)}}});
+})();
+</script>
+</body>
+</html>

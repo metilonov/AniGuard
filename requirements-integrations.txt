@@ -2,7 +2,7 @@
 # Heavy neural models are lazy-loaded at runtime.
 detoxify==0.5.2
 rapidocr>=3.8,<4
-onnxruntime>=1.20,<2
+onnxruntime>=1.28.0,<2
 sentence-transformers>=3,<6
 rapidfuzz>=3.9,<4
 pyahocorasick>=2.1,<3

@@ -17,4 +17,4 @@ networkx>=3.2,<4
 openskill>=6,<7
 alembic>=1.13,<2
 tenacity>=8.2,<10
-sentry-sdk>=2,<3
+sentry-sdk>=2.66.1,<3

@@ -1,7 +1,7 @@
 # AniGuard OSS integrations selected for moderation + MMO.
 # Heavy neural models are lazy-loaded at runtime.
 detoxify==0.5.2
-rapidocr>=3.8,<4
+rapidocr>=3.9.2,<4
 onnxruntime>=1.20,<2
 sentence-transformers>=3,<6
 rapidfuzz>=3.9,<4
